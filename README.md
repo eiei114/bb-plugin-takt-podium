@@ -44,6 +44,12 @@ From the bb Marketplace (once listed):
 bb plugin install takt-podium
 ```
 
+From npm:
+
+```sh
+bb plugin install npm:bb-plugin-takt-podium
+```
+
 From GitHub:
 
 ```sh

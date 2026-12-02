@@ -24,6 +24,15 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { currentLang } from "./lang.mjs";
 
+/** This plugin's version, from its package.json (shipped beside bin/). */
+const PLUGIN_VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+})();
+
 const warn = (message) => process.stderr.write(`takt-conversation-acp-bb: ${message}\n`);
 const errorMessage = (error) => (error instanceof Error ? error.message : String(error));
 const READ_WAIT_MS = 10_000;
@@ -1259,7 +1268,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       initializeParams = params;
       return {
         protocolVersion: 1,
-        agentInfo: { name: mode === "director" ? "takt-director" : "takt-manager", title: name, version: "0.2.1" },
+        agentInfo: { name: mode === "director" ? "takt-director" : "takt-manager", title: name, version: PLUGIN_VERSION },
         agentCapabilities: { loadSession: false, promptCapabilities: { image: false, audio: false, embeddedContext: false } },
         authMethods: [],
       };

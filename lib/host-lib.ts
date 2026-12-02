@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { experimental_sanitizeInheritedChildProcessEnv, type ExperimentalHostRpcContext } from "@get-bb/plugin-sdk/host";
 import type { hostSignals } from "../contract.js";
+import packageJson from "../package.json";
 
 export type HostContext = ExperimentalHostRpcContext<typeof hostSignals>;
 
@@ -152,7 +153,7 @@ function startMcp(cwd: string): McpServer {
   server.ready = mcpRequest(server, "initialize", {
     protocolVersion: "2025-06-18",
     capabilities: {},
-    clientInfo: { name: "bb-plugin-takt", version: "0.2.1" },
+    clientInfo: { name: "bb-plugin-takt", version: packageJson.version },
   }).then(() => {
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
   });

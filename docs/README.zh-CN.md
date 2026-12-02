@@ -29,6 +29,12 @@
 bb plugin install takt-podium
 ```
 
+从 npm 安装：
+
+```sh
+bb plugin install npm:bb-plugin-takt-podium
+```
+
 从 GitHub 安装：
 
 ```sh

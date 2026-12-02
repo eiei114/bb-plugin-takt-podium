@@ -1,0 +1,79 @@
+# Publish the plugin to npm when a release tag (vX.Y.Z) is pushed.
+#
+# Uses npm trusted publishing (OIDC): no npm token and no one-time password.
+# The trust is registered once for this repository and this file name:
+#   npm trust github bb-plugin-takt-podium --file publish.yml \
+#     --repository eiei114/bb-plugin-takt-podium --allow-publish
+#
+# Run it by hand ("Run workflow") to build and check the package without
+# publishing (dry run).
+name: Publish to npm
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check only; do not publish"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+env:
+  # The bb release whose `bb plugin build` makes the bundles in dist/.
+  BB_VERSION: 0.50.1
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Use an npm that supports trusted publishing
+        run: npm install -g npm@latest && npm --version
+
+      - name: Check that the tag matches package.json
+        if: github.event_name == 'push'
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json ($version)." >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build the bb bundles
+        run: npx --yes --package "bb-app@${BB_VERSION}" bb plugin build .
+
+      - name: Check the build metadata
+        run: |
+          node -e '
+            const pkg = require("./package.json");
+            for (const name of ["app", "server", "host"]) {
+              const meta = require(`./dist/${name}.meta.json`);
+              if (meta.pluginVersion !== pkg.version) throw new Error(`dist/${name}.meta.json is ${meta.pluginVersion}, package.json is ${pkg.version}`);
+            }
+            console.log("dist bundles are", pkg.version);
+          '
+
+      - name: Show the package contents
+        run: npm pack --dry-run --ignore-scripts
+
+      - name: Publish
+        if: github.event_name == 'push' || inputs.dry_run == false
+        run: npm publish --access public --provenance --ignore-scripts

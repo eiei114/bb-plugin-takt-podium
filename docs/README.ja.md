@@ -29,6 +29,12 @@ bb マーケットプレイスから（掲載後）:
 bb plugin install takt-podium
 ```
 
+npm から:
+
+```sh
+bb plugin install npm:bb-plugin-takt-podium
+```
+
 GitHub から:
 
 ```sh
