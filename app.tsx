@@ -9,7 +9,7 @@ import type { ProjectRef, rpcContract } from "./server";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { EmptyState, ErrorLine, errorText, firstLine, Select, Textarea, TAKT_CHANGED, PROJECT_KEY, useCachedState } from "./lib/ui";
+import { EmptyState, ErrorLine, errorText, firstLine, MOBILE_PAGE_CLASS, Select, SIDEWAYS_SCROLL_CLASS, Textarea, TAKT_CHANGED, PROJECT_KEY, useCachedState } from "./lib/ui";
 import { TasksTab } from "./features/tasks/ui";
 import { ManagerTab } from "./features/manager/ui";
 import { SettingsTab } from "./features/settings/ui";
@@ -90,6 +90,15 @@ function TaktPage({ subPath }: { subPath: string }) {
   const [error, setError] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState<string | null>(null);
   const rootRef = useRef<string | null>(null);
+  // On a phone the project tabs scroll sideways: keep the chosen one in view.
+  const projectTabsRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const strip = projectTabsRef.current;
+    const selected = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!strip || !selected || strip.scrollWidth <= strip.clientWidth) return;
+    const left = selected.offsetLeft - strip.offsetLeft;
+    if (left < strip.scrollLeft || left + selected.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollTo({ left: Math.max(0, left - 16) });
+  }, [view, lang]);
 
   useEffect(() => {
     rpc.call("projects_list").then(
@@ -167,8 +176,8 @@ function TaktPage({ subPath }: { subPath: string }) {
   const project = projects?.find((candidate) => candidate.id === projectId) ?? null;
 
   return (
-    <div key={lang} className="h-full min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto box-border w-full max-w-4xl px-4 pb-6 pt-3 md:px-5 md:pt-4">
+    <div key={lang} className={cn("h-full min-h-0 flex-1 overflow-y-auto", MOBILE_PAGE_CLASS)}>
+      <div className="mx-auto box-border w-full min-w-0 max-w-4xl px-4 pb-6 pt-3 md:px-5 md:pt-4">
         <div className="mb-1.5 flex items-center justify-end gap-2">
           <LangSwitch />
           <span
@@ -179,7 +188,7 @@ function TaktPage({ subPath }: { subPath: string }) {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="TAKT" className="flex rounded-md border border-border p-0.5">
+          <div role="tablist" aria-label="TAKT" className="flex shrink-0 rounded-md border border-border p-0.5">
             {(
               [
                 ["inbox", tr("受信箱", "Inbox"), "Mail"],
@@ -192,7 +201,7 @@ function TaktPage({ subPath }: { subPath: string }) {
                 type="button"
                 aria-selected={view === value}
                 onClick={() => setView(value)}
-                className={cn("flex items-center gap-1.5 rounded px-3 py-1 text-sm", view === value ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
+                className={cn("flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1 text-sm max-md:pointer-coarse:py-1.5", view === value ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
               >
                 <Icon name={icon} className="size-3.5" />
                 {label}
@@ -204,7 +213,8 @@ function TaktPage({ subPath }: { subPath: string }) {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
+          {/* On a phone: the project picker on its own line, the tabs under it in one row that scrolls sideways. */}
+          <div className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border p-0.5 max-md:order-2 max-md:w-full max-md:flex-wrap">
             {projects && projects.length > 0 ? (
               <Select
                 value={projectId ?? ""}
@@ -214,9 +224,10 @@ function TaktPage({ subPath }: { subPath: string }) {
                 }}
                 label={tr("プロジェクト", "Project")}
                 options={projects.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
+                className="max-md:w-full"
               />
             ) : null}
-            <div role="tablist" aria-label={tr("プロジェクト", "Project")} className="flex">
+            <div ref={projectTabsRef} role="tablist" aria-label={tr("プロジェクト", "Project")} className={cn("flex min-w-0 max-md:w-full", SIDEWAYS_SCROLL_CLASS)}>
               {(
                 [
                   ["tasks", tr("タスク", "Tasks")],
@@ -232,14 +243,14 @@ function TaktPage({ subPath }: { subPath: string }) {
                   type="button"
                   aria-selected={view === value}
                   onClick={() => setTab(value)}
-                  className={cn("rounded px-3 py-1 text-sm", view === value ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
+                  className={cn("shrink-0 whitespace-nowrap rounded px-3 py-1 text-sm max-md:flex-[1_0_auto] max-md:px-1.5 max-md:pointer-coarse:py-1.5", view === value ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
                 >
                   {label}
                 </button>
               ))}
             </div>
           </div>
-          <Button size="sm" variant="ghost" onClick={() => setRefreshKey((key) => key + 1)} aria-label={tr("再読み込み", "Reload")}>
+          <Button size="sm" variant="ghost" className="max-md:order-1 max-md:ml-auto" onClick={() => setRefreshKey((key) => key + 1)} aria-label={tr("再読み込み", "Reload")}>
             <Icon name="ArrowReloadHorizontal" className="size-3.5" />
           </Button>
         </div>

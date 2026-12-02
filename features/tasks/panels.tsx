@@ -112,7 +112,7 @@ export function RequeuePanel({
             {otherWorkflow ? <WorkflowPicker rpc={rpc} projectId={projectId} value={workflow} onChange={setWorkflow} /> : null}
           </label>
           {options.error ? (
-            <p role="alert" className="whitespace-pre-wrap text-sm text-destructive">
+            <p role="alert" className="whitespace-pre-wrap break-words text-sm text-destructive">
               {options.error}
             </p>
           ) : (

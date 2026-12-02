@@ -215,7 +215,7 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
           <>
             <ul className="max-h-64 divide-y divide-border overflow-auto rounded-md border border-border">
               {found.map((task) => (
-                <li key={`${task.kind}:${task.name}`} className="flex items-center gap-2 px-2 py-1.5 text-xs">
+                <li key={`${task.kind}:${task.name}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1.5 text-xs">
                   <Checkbox
                     checked={chosen.has(task.name)}
                     onCheckedChange={(value) => {
@@ -226,9 +226,9 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
                     }}
                     aria-label={task.name}
                   />
-                  <span className="rounded bg-muted px-1">{STATUS_LABEL[task.kind] ?? task.kind}</span>
-                  <span className="min-w-0 flex-1 truncate">{(task.summary ?? "").replace(/^#+\s*/, "").split("\n")[0] || task.name}</span>
-                  <span className="shrink-0 text-muted-foreground">{task.name}</span>
+                  <span className="shrink-0 rounded bg-muted px-1">{STATUS_LABEL[task.kind] ?? task.kind}</span>
+                  <span className="min-w-[min(100%,9rem)] flex-1 truncate">{(task.summary ?? "").replace(/^#+\s*/, "").split("\n")[0] || task.name}</span>
+                  <span className="min-w-0 truncate text-muted-foreground">{task.name}</span>
                   {archived.has(task.name) ? <span className="shrink-0 text-muted-foreground">{tr("アーカイブ済み", "Archived")}</span> : null}
                   <span className="shrink-0 text-muted-foreground">{ago(task.completedAt ?? task.createdAt ?? null)}</span>
                 </li>

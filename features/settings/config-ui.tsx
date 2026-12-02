@@ -154,7 +154,7 @@ function fieldProblem(field: Field, draft: string): string | null {
 }
 
 function Control({ field, value, onChange }: { field: Field; value: string; onChange: (value: string) => void }) {
-  const base = "h-8 rounded-md border border-border bg-background px-2 text-sm";
+  const base = "h-8 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-sm";
   if (field.type === "bool") {
     return (
       <select aria-label={field.label} value={value} onChange={(event) => onChange(event.target.value)} className={base}>
@@ -300,8 +300,8 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
             : tr("プロジェクトの .takt/config.yaml です。「未設定」の項目には全体の設定（なければ既定値）が使われます。", "This is the project's .takt/config.yaml. Items left \"Not set\" use the global setting (or the default if there is none).")}{" "}
           {tr("保存する前に TAKT 自身のスキーマで検証し、元のファイルをバックアップします。コメントは保持されます。", "Before saving, the result is validated with TAKT's own schema and the original file is backed up. Comments are kept.")}
         </p>
-        {file?.validation.warning ? <p className="mt-1 whitespace-pre-wrap text-xs text-amber-700 dark:text-amber-400">{file.validation.warning}</p> : null}
-        {file && !file.validation.ok ? <pre className="mt-2 whitespace-pre-wrap rounded bg-destructive/10 p-2 text-[11px] text-destructive">{file.validation.error}</pre> : null}
+        {file?.validation.warning ? <p className="mt-1 whitespace-pre-wrap break-words text-xs text-amber-700 dark:text-amber-400">{file.validation.warning}</p> : null}
+        {file && !file.validation.ok ? <pre className="mt-2 whitespace-pre-wrap break-words rounded bg-destructive/10 p-2 text-[11px] text-destructive">{file.validation.error}</pre> : null}
         {file && !file.validation.ok ? (
           <div className="mt-2 flex">
             <FixWithAI rpc={rpc} projectId={projectId} title={tr(`${file.path} が TAKT の検証を通らない`, `${file.path} fails TAKT validation`)} problem={tr(`ファイル: ${file.path}\n\nTAKT（GlobalConfigSchema / ProjectConfigSchema）の検証エラー:\n${file.validation.error ?? ""}`, `File: ${file.path}\n\nTAKT (GlobalConfigSchema / ProjectConfigSchema) validation error:\n${file.validation.error ?? ""}`)} />
@@ -310,7 +310,7 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
       </div>
 
       {notice ? <p className="text-sm text-primary">{notice}</p> : null}
-      {error ? <pre className="whitespace-pre-wrap text-sm text-destructive">{error}</pre> : null}
+      {error ? <pre className="whitespace-pre-wrap break-words text-sm text-destructive">{error}</pre> : null}
 
       {file === null ? (
         <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{tr("読み込み中…", "Loading…")}</div>
@@ -349,7 +349,7 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
             );
           })}
 
-          <div className="sticky bottom-0 flex items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-2 backdrop-blur">
+          <div className="sticky bottom-0 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-2 backdrop-blur">
             <Button size="sm" disabled={busy || changed.length === 0 || problems.length > 0} onClick={() => void save()}>
               <Icon name={busy ? "Spinner" : "Check"} className="size-3.5" />
               {tr("検証して保存", "Validate and save")}{changed.length > 0 ? tr(`（${changed.length} 件）`, ` (${changed.length} ${changed.length === 1 ? "change" : "changes"})`) : ""}
@@ -357,7 +357,7 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
             <Button size="sm" variant="ghost" disabled={busy || changed.length === 0} onClick={() => file && adopt(file)}>
               {tr("変更を戻す", "Discard changes")}
             </Button>
-            {otherKeys.length > 0 ? <span className="ml-auto truncate text-[11px] text-muted-foreground">{tr(`フォームにないキー: ${otherKeys.join(", ")}（YAML で編集）`, `Keys not in the form: ${otherKeys.join(", ")} (edit in YAML)`)}</span> : null}
+            {otherKeys.length > 0 ? <span className="ml-auto min-w-0 max-w-full truncate text-[11px] text-muted-foreground">{tr(`フォームにないキー: ${otherKeys.join(", ")}（YAML で編集）`, `Keys not in the form: ${otherKeys.join(", ")} (edit in YAML)`)}</span> : null}
           </div>
 
           <section>

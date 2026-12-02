@@ -64,7 +64,7 @@ function CreateGoal({ rpc, projectId, onCreated, onCancel }: { rpc: Rpc; project
       </Field>
       <details>
         <summary className="cursor-pointer text-xs text-muted-foreground">{tr("ブランチを指定する（省略すると現在のブランチ）", "Specify branches (the current branch if omitted)")}</summary>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={tr("開始ブランチ", "Start branch")}>
             <Input value={startBranch} onChange={(event) => setStartBranch(event.target.value)} />
           </Field>
@@ -262,10 +262,10 @@ export function GoalsPanel({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; p
               const execution = str(goal.executionStatus);
               return (
                 <li key={str(goal.id)} className="border-b border-border last:border-b-0">
-                  <button type="button" onClick={() => setView({ kind: "goal", id: str(goal.id) })} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50">
+                  <button type="button" onClick={() => setView({ kind: "goal", id: str(goal.id) })} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-left text-sm hover:bg-muted/50 max-md:pointer-coarse:py-2.5">
                     <Chip tone={str(goal.status) === "completed" ? "muted" : "ok"}>{goalStatus()[str(goal.status)] ?? str(goal.status)}</Chip>
                     {execution && execution !== "active" ? <Chip tone={execution === "aborted" ? "bad" : "warn"}>{execution === "paused" ? tr("一時停止", "Paused") : tr("中止", "Aborted")}</Chip> : null}
-                    <span className="min-w-0 flex-1 truncate font-medium">{firstLine(goal.objective) || str(goal.id)}</span>
+                    <span className="min-w-[min(100%,10rem)] flex-1 truncate font-medium">{firstLine(goal.objective) || str(goal.id)}</span>
                     {Number(goal.pendingQuestionCount) > 0 ? <Chip tone="bad">{tr("質問", "Questions")} {str(goal.pendingQuestionCount)}</Chip> : null}
                     <Icon name="ChevronRight" className="size-3.5 shrink-0 text-muted-foreground" />
                   </button>

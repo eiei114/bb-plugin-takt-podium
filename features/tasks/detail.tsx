@@ -304,7 +304,7 @@ export function TaskDetail({
               problem={[tr(`タスク: ${task.name}（状態: ${task.status}）`, `Task: ${task.name} (status: ${task.status})`), task.worktreePath ? `worktree: ${task.worktreePath}` : null, "", tr("失敗の理由:", "Failure reason:"), task.failure, "", tr("TAKT で再実行できる状態に戻すのが目的です。タスクの指示そのものを書き換える前には確認してください。", "The goal is to get it back into a state where TAKT can run it again. Check with me before rewriting the task's instruction itself.")].filter((line) => line !== null).join("\n")}
             />
           </div>
-          <pre className="whitespace-pre-wrap text-[11px]">{task.failure}</pre>
+          <pre className="whitespace-pre-wrap break-words text-[11px]">{task.failure}</pre>
         </div>
       ) : null}
       {kind === "exceeded" && task.exceededMaxSteps !== undefined ? (
@@ -339,15 +339,15 @@ export function TaskDetail({
           {steps.length > 0 ? (
             <ol className="space-y-1">
               {steps.map((step) => (
-                <li key={str(step.index)} className="flex items-center gap-2">
+                <li key={str(step.index)} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <Icon
                     name={step.status === "done" ? "CircleCheck" : step.status === "error" || step.status === "failed" ? "CircleX" : "Circle"}
-                    className={cn("size-3.5", step.status === "done" ? "text-primary" : step.status === "error" || step.status === "failed" ? "text-destructive" : "text-muted-foreground")}
+                    className={cn("size-3.5 shrink-0", step.status === "done" ? "text-primary" : step.status === "error" || step.status === "failed" ? "text-destructive" : "text-muted-foreground")}
                   />
-                  <span className="font-medium">{str(step.step)}</span>
-                  <span className="text-xs text-muted-foreground">{str(step.persona)}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">{formatTime(step.timestamp)}</span>
-                  <button type="button" className="text-xs text-primary hover:underline" onClick={() => void openLog(Number(step.index))}>
+                  <span className="min-w-0 break-all font-medium">{str(step.step)}</span>
+                  <span className="min-w-0 break-all text-xs text-muted-foreground">{str(step.persona)}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatTime(step.timestamp)}</span>
+                  <button type="button" className="shrink-0 whitespace-nowrap text-xs text-primary hover:underline max-md:pointer-coarse:px-1 max-md:pointer-coarse:py-1" onClick={() => void openLog(Number(step.index))}>
                     {tr("ログ", "Log")}
                   </button>
                 </li>

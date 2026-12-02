@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { errorText, formatTime } from "../../lib/ui";
+import { errorText, formatTime, WRAP_TEXT_CLASS } from "../../lib/ui";
 import { tr } from "../../lib/i18n";
 import { lang } from "../../lib/lang";
 import type { Rpc } from "../../lib/ui";
@@ -83,7 +83,7 @@ function LogTail({ job }: { job: UpdateJobStatus }) {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [job.tail.length]);
   return (
-    <pre ref={ref} className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted/60 p-2 font-mono text-[11px] leading-relaxed">
+    <pre ref={ref} className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/60 p-2 font-mono text-[11px] leading-relaxed">
       {job.tail.join("\n")}
     </pre>
   );
@@ -363,7 +363,7 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
             {status.warnings.map((warning) => (
               <div key={warning} className="flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2 py-1.5 text-amber-800 dark:text-amber-300">
                 <Icon name="AlertTriangle" className="mt-0.5 size-3.5 shrink-0" />
-                <span>{warning}</span>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">{warning}</span>
               </div>
             ))}
             <Installs status={status} rpc={rpc} projectId={projectId} />
@@ -373,7 +373,7 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
         )}
         {check?.error ? <p className="mt-2 text-xs text-muted-foreground">{check.error}</p> : null}
         {error ? (
-          <p role="alert" className="mt-2 whitespace-pre-wrap text-sm text-destructive">
+          <p role="alert" className="mt-2 whitespace-pre-wrap break-words text-sm text-destructive">
             {error}
           </p>
         ) : null}
@@ -461,12 +461,12 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
               </Button>
             ) : null}
             {versions.length > 0 ? (
-              <span className="flex items-center gap-1">
+              <span className="flex min-w-0 max-w-full items-center gap-1">
                 <select
                   aria-label={tr("インストールするバージョン", "Version to install")}
                   value={pickVersion}
                   onChange={(event) => setPickVersion(event.target.value)}
-                  className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                  className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-xs"
                 >
                   <option value="">{tr("バージョンを選んでインストール…", "Choose a version to install…")}</option>
                   {versions.map((version) => (
@@ -593,9 +593,9 @@ function SdkPanel({ rpc, projectId, refreshKey, locked }: { rpc: Rpc; projectId:
 
   return (
     <section className="rounded-lg border border-border bg-card p-3">
-      <div className="mb-2 flex items-center gap-2">
-        <h3 className="text-sm font-semibold">{tr("管理 SDK", "Managed SDKs")}</h3>
-        <span className="text-[11px] text-muted-foreground">{tr("~/.takt/<プロバイダ>/ に TAKT がインストールする SDK です。固定版は TAKT が決めます。", "SDKs that TAKT installs under ~/.takt/<provider>/. TAKT decides the pinned versions.")}</span>
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h3 className="shrink-0 text-sm font-semibold">{tr("管理 SDK", "Managed SDKs")}</h3>
+        <span className={cn(WRAP_TEXT_CLASS, "text-[11px] text-muted-foreground")}>{tr("~/.takt/<プロバイダ>/ に TAKT がインストールする SDK です。固定版は TAKT が決めます。", "SDKs that TAKT installs under ~/.takt/<provider>/. TAKT decides the pinned versions.")}</span>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={load}>
           <Icon name="ArrowReloadHorizontal" className="size-3.5" />
           {tr("再読み込み", "Reload")}
@@ -603,7 +603,7 @@ function SdkPanel({ rpc, projectId, refreshKey, locked }: { rpc: Rpc; projectId:
       </div>
       {loadError ? <p className="mb-2 text-xs text-muted-foreground">{loadError}</p> : null}
       {error ? (
-        <p role="alert" className="mb-2 whitespace-pre-wrap text-sm text-destructive">
+        <p role="alert" className="mb-2 whitespace-pre-wrap break-words text-sm text-destructive">
           {error}
         </p>
       ) : null}
@@ -643,8 +643,8 @@ function SdkPanel({ rpc, projectId, refreshKey, locked }: { rpc: Rpc; projectId:
                   </div>
                 ) : null}
                 {row.cause ? (
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground" title={row.cause}>
-                    <span className="min-w-0 flex-1">{tr("TAKT の診断: ", "TAKT diagnosis: ")}{row.cause.split(/(?<=\.)\s/)[0]}</span>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground" title={row.cause}>
+                    <span className={WRAP_TEXT_CLASS}>{tr("TAKT の診断: ", "TAKT diagnosis: ")}{row.cause.split(/(?<=\.)\s/)[0]}</span>
                     <FixWithAI rpc={rpc} projectId={projectId} title={tr(`管理 SDK ${row.provider} が使えない（${row.state}）`, `Managed SDK ${row.provider} is unusable (${row.state})`)} problem={tr(`管理 SDK: ${row.provider}（状態: ${row.state}）\nTAKT の診断: ${row.cause}\n\n入っている版と固定版: ${row.packages.map((entry) => `${entry.name} ${entry.installed ?? "なし"} → ${entry.pinned ?? "?"}`).join(", ")}\n\n直し方の候補: takt install ${row.provider}（--force で入れ直し）。`, `Managed SDK: ${row.provider} (state: ${row.state})\nTAKT diagnosis: ${row.cause}\n\nInstalled vs pinned: ${row.packages.map((entry) => `${entry.name} ${entry.installed ?? "none"} → ${entry.pinned ?? "?"}`).join(", ")}\n\nSuggested fix: takt install ${row.provider} (reinstall with --force).`)} />
                   </div>
                 ) : null}

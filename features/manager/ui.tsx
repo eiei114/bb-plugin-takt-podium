@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ErrorLine, type Rpc } from "../../lib/ui";
+import { ErrorLine, WRAP_TEXT_CLASS, type Rpc } from "../../lib/ui";
+import { cn } from "@/lib/utils";
 import { useAgentChat } from "../director/ui";
 import type { DirectorManager } from "../director/contract";
 import { GoalsPanel } from "./goals-ui";
@@ -52,7 +53,7 @@ export function ManagerTab({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; p
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
         <Icon name="Bot" className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 text-muted-foreground">
+        <span className={cn(WRAP_TEXT_CLASS, "text-muted-foreground")}>
           {who} {tr("マネージャーに頼むとほかのリポジトリも担当できます（ワークスペース）。すべてのマネージャーをまとめるのはディレクターです。", "Ask the manager and it can cover other repositories too (a workspace). The director oversees all managers.")}
         </span>
         <Button size="sm" variant="outline" onClick={() => chat.open("manager", projectId, manager ? { managerId: manager.id, name: manager.name } : {})}>

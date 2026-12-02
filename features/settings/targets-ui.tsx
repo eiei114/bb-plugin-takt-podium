@@ -34,7 +34,7 @@ function formOf(assignment: Plain): Form {
   return "profile";
 }
 
-const selectClass = "h-8 max-w-full rounded-md border border-border bg-background px-2 text-sm";
+const selectClass = "h-8 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-sm";
 
 function Pick({ value, onChange, options, label, empty }: { value: string; onChange: (value: string) => void; options: string[]; label: string; empty?: string }) {
   const list = value !== "" && !options.includes(value) ? [value, ...options] : options;
@@ -444,7 +444,7 @@ export function TargetsPanel({
         </h2>
         <p className="mb-2 text-[11px] text-muted-foreground">{tr("プールの候補から、タスクに合うプロファイルを選ぶ仕組みです。割り当てで「プール」を選ぶと使われます。", "Picks the profile that fits a task from a pool's candidates. Used when you choose \"Pool\" in an assignment.")}</p>
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm">
-          <label className="flex items-center gap-2">
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <span className="text-xs text-muted-foreground">{tr("方針（strategy）", "Strategy (strategy)")}</span>
             <select
               aria-label="strategy"
@@ -458,7 +458,7 @@ export function TargetsPanel({
               <option value="performance">{tr("performance（性能重視）", "performance (prioritize quality)")}</option>
             </select>
           </label>
-          <label className="flex items-center gap-2">
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <span className="text-xs text-muted-foreground">{tr("選択に使うプロファイル（router_profile）", "Profile used for routing (router_profile)")}</span>
             <Pick
               value={typeof routing.router_profile === "string" ? routing.router_profile : ""}

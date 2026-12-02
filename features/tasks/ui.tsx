@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { tr } from "../../lib/i18n";
 import type { RunnerStatus } from "../../contract";
 import {
-  callAllPages, callTakt, EmptyState, ErrorLine, errorText, firstLine, formatTime, Section, Select, StatusBadge, STATUS_LABEL, str, Textarea, useAction,
+  callAllPages, callTakt, EmptyState, ErrorLine, errorText, firstLine, formatTime, Section, Select, StatusBadge, STATUS_LABEL, str, Textarea, useAction, WRAP_TEXT_CLASS,
   type Json, type Rpc, useCachedState } from "../../lib/ui";
 import { WorkflowPicker } from "../workflows/ui";
 import { CleanupPanel, TaktErrorWithFix } from "./cleanup";
@@ -78,8 +78,8 @@ export function RunnerBar({ rpc, projectId, refreshKey, guard }: { rpc: Rpc; pro
   return (
     <div className="rounded-lg border border-border bg-card px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Icon name={status?.running || busyElsewhere ? "Spinner" : "Pause"} className={cn("size-4 text-muted-foreground", (status?.running || busyElsewhere) && "animate-spin text-primary")} />
-        <span className="min-w-0 flex-1 text-sm">{label}</span>
+        <Icon name={status?.running || busyElsewhere ? "Spinner" : "Pause"} className={cn("size-4 shrink-0 text-muted-foreground", (status?.running || busyElsewhere) && "animate-spin text-primary")} />
+        <span className={cn(WRAP_TEXT_CLASS, "text-sm")}>{label}</span>
         {status?.running ? (
           <Button size="sm" variant="outline" disabled={busy !== null} onClick={stop}>
             <Icon name="Square" className="size-3.5" />
@@ -252,7 +252,7 @@ export function NewTaskForm({
         </Button>
       </div>
       {showMore ? (
-        <div className="mt-3 grid gap-2 border-t border-border pt-3 text-sm sm:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-2 border-t border-border pt-3 text-sm sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">{tr("ベースブランチ（空欄なら既定）", "Base branch (default if empty)")}</span>
             <Input value={baseBranch} onChange={(event) => setBaseBranch(event.target.value)} placeholder="main" aria-label={tr("ベースブランチ", "Base branch")} />
@@ -428,7 +428,7 @@ export function TasksTab({
       <Section
         title={tr("タスク", "Tasks")}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Select
               value={filter}
               onChange={setFilter}
@@ -483,12 +483,12 @@ export function TasksTab({
                   <button
                     type="button"
                     onClick={() => setOpen(isOpen ? null : key)}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50"
+                    className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-left text-sm hover:bg-muted/50 max-md:pointer-coarse:py-2.5"
                     aria-expanded={isOpen}
                   >
                     <Icon name={isOpen ? "ChevronDown" : "ChevronRight"} className="size-3.5 shrink-0 text-muted-foreground" />
                     <StatusBadge status={task.status} />
-                    <span className={cn("min-w-0 flex-1 truncate", archived.has(task.name) && "opacity-60")}>
+                    <span className={cn("min-w-[min(100%,10rem)] flex-1 truncate", archived.has(task.name) && "opacity-60")}>
                       <span className="font-medium">{firstLine(task.summary) || task.name}</span>
                       <span className="ml-2 text-xs text-muted-foreground">{task.name}</span>
                     </span>

@@ -54,7 +54,7 @@ export function FixWithAI({
   };
   return (
     <span className={cn("ml-auto inline-flex shrink-0 items-center gap-1.5", className)} title={agent ? tr(`${agent} で直すスレッドを開きます`, `Opens a thread to fix this with ${agent}`) : tr("runtime.yaml の既定のエージェントで直すスレッドを開きます", "Opens a thread to fix this with the default agent from runtime.yaml")}>
-      {error ? <span className="max-w-64 truncate text-[11px] text-destructive" title={error}>{error}</span> : null}
+      {error ? <span className="min-w-0 max-w-[min(16rem,45vw)] truncate text-[11px] text-destructive" title={error}>{error}</span> : null}
       <Button
         size="sm"
         variant="outline"

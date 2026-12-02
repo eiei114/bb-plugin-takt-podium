@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { tr } from "../../lib/i18n";
-import { ErrorLine, errorText, formatTime, Textarea, useAction, type Rpc } from "../../lib/ui";
+import { ErrorLine, errorText, formatTime, Textarea, useAction, WRAP_TEXT_CLASS, type Rpc } from "../../lib/ui";
 import type { AdvisorState, AdvisorTask } from "./contract";
 import { useAgentChat } from "../director/ui";
 
@@ -188,9 +188,9 @@ export function AdvisorPanel({
   return (
     <div className="mt-3 rounded-lg border border-border bg-card p-3" aria-label={tr("実行前の最適化", "Pre-run optimization")}>
       <div className="flex flex-wrap items-center gap-2">
-        <Icon name={running ? "Spinner" : "Bot"} className={cn("size-4 text-muted-foreground", running && "animate-spin text-primary")} />
+        <Icon name={running ? "Spinner" : "Bot"} className={cn("size-4 shrink-0 text-muted-foreground", running && "animate-spin text-primary")} />
         <span className="text-sm font-medium">{tr("実行前の最適化", "Pre-run optimization")}</span>
-        <span className="min-w-0 flex-1 text-sm text-muted-foreground">{status}</span>
+        <span className={cn(WRAP_TEXT_CLASS, "text-sm text-muted-foreground")}>{status}</span>
         {running ? (
           <Button size="sm" variant="outline" disabled={busy !== null} onClick={stop}>
             <Icon name="Square" className="size-3.5" />
@@ -240,7 +240,7 @@ export function AdvisorPanel({
       {result?.order && !running ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-xs font-medium text-muted-foreground">{tr("おすすめの実行順", "Recommended run order")}</span>
-          <ol className="min-w-0 flex-1">
+          <ol className={WRAP_TEXT_CLASS}>
             {result.order.map((name, index) => (
               <li key={name} className="truncate" title={summaries.get(name) || name}>
                 <span className="text-muted-foreground">{index + 1}.</span> {short(summaries.get(name) || name)}
@@ -414,7 +414,7 @@ export function AdvisorCard({
               {advice.split.map((part) => (
                 <li key={part.instruction}>
                   <span className="font-medium">{part.title || tr("（タイトルなし）", "(No title)")}</span>
-                  <p className="whitespace-pre-wrap text-xs text-muted-foreground">{part.instruction}</p>
+                  <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{part.instruction}</p>
                 </li>
               ))}
             </ol>
@@ -503,7 +503,7 @@ export function RunGuardPrompt({ guard, onRun, onCancel }: { guard: RunGuard; on
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="alertdialog" aria-label={tr("実行前の確認", "Before running")}>
       <Icon name="Info" className="size-4 shrink-0 text-amber-500" />
-      <span className="min-w-0 flex-1">{tr("実行の前に: ", "Before running: ")}{parts.join(tr("", " "))}</span>
+      <span className={WRAP_TEXT_CLASS}>{tr("実行の前に: ", "Before running: ")}{parts.join(tr("", " "))}</span>
       {guard.unreviewed > 0 && !guard.running ? (
         <Button
           size="sm"
