@@ -15,14 +15,14 @@
 // operations, agreement changes, facts or tasks only a person has) need a
 // second press: the card says so.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Markdown, useBbNavigate, useRpc, type ExperimentalBadge } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { EmptyState, ErrorLine, errorText, formatTime, refreshBadges, type Rpc, useBadgeRefresh, useCachedState } from "../../lib/ui";
+import { EmptyState, ErrorLine, errorText, formatTime, MOBILE_PAGE_CLASS, refreshBadges, type Rpc, useBadgeRefresh, useCachedState } from "../../lib/ui";
 import { tr } from "../../lib/i18n";
 import { useAgentChat } from "../director/ui";
 import { inboxBadgeEntries, type InboxBadgeEntry, type InboxItem } from "./contract";
@@ -444,7 +444,7 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
   }, [items, done]);
 
   return (
-    <div className={embedded ? "" : "h-full min-h-0 flex-1 overflow-y-auto"}>
+    <div className={embedded ? "" : cn("h-full min-h-0 flex-1 overflow-y-auto", MOBILE_PAGE_CLASS)}>
       <div className={embedded ? "pb-24" : "mx-auto box-border w-full max-w-3xl px-4 pb-24 pt-3 md:px-5 md:pt-4"}>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-base font-semibold">{tr("受信箱", "Inbox")}</h1>
@@ -563,27 +563,33 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
         </div>
         {view === "cards" && current ? (
           <p className="mt-8 text-center text-[11px] text-muted-foreground">
-            {tr("E / → 承認・確認 ・ A / ← あとで ・ X 却下 ・ 1〜9 選択肢 ・ T 回答を入力 ・ O 開く ・ Z 取り消し ・ 画像や動画はクリックで拡大 ・ スワイプでも操作できます", "E / → approve or confirm · A / ← later · X reject · 1–9 option · T write an answer · O open · Z undo · click an image or video to enlarge · swiping works too")}
+            <span className="pointer-coarse:hidden">
+              {tr("E / → 承認・確認 ・ A / ← あとで ・ X 却下 ・ 1〜9 選択肢 ・ T 回答を入力 ・ O 開く ・ Z 取り消し ・ 画像や動画はクリックで拡大 ・ スワイプでも操作できます", "E / → approve or confirm · A / ← later · X reject · 1–9 option · T write an answer · O open · Z undo · click an image or video to enlarge · swiping works too")}
+            </span>
+            <span className="hidden pointer-coarse:inline">
+              {tr("右にスワイプで承認・確認 ・ 左にスワイプであとで ・ 画像や動画はタップで拡大", "Swipe right to approve or confirm · swipe left for later · tap an image or video to enlarge")}
+            </span>
           </p>
         ) : null}
       </div>
 
       {pending.length > 0 || notice ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex justify-center px-4">
-          <div className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg border border-border bg-popover px-3 py-2 text-sm shadow-lg">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex justify-center px-4">
+          <div className="pointer-events-auto flex min-w-0 max-w-xl items-center gap-3 rounded-lg border border-border bg-popover px-3 py-2 text-sm shadow-lg">
             {pending.length > 0 ? (
               <>
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 truncate max-md:line-clamp-2 max-md:whitespace-normal">
                   {pending.at(-1)!.label}
                   {pending.length > 1 ? tr(` ほか ${pending.length - 1} 件`, ` and ${pending.length - 1} more`) : ""} — {tr("5 秒後に送信します", "sent in 5 seconds")}
                 </span>
-                <Button size="sm" variant="outline" onClick={undo}>
-                  {tr("取り消す（Z）", "Undo (Z)")}
+                <Button size="sm" variant="outline" className="shrink-0" onClick={undo}>
+                  {tr("取り消す", "Undo")}
+                  <span className="pointer-coarse:hidden">{tr("（Z）", " (Z)")}</span>
                 </Button>
               </>
             ) : (
               <>
-                <span className="min-w-0 truncate text-muted-foreground">{notice}</span>
+                <span className="min-w-0 truncate text-muted-foreground max-md:line-clamp-3 max-md:whitespace-normal">{notice}</span>
                 <button type="button" className="text-xs text-muted-foreground" onClick={() => setNotice(null)} aria-label={tr("閉じる", "Close")}>
                   ×
                 </button>
@@ -604,7 +610,8 @@ function Header({ item }: { item: InboxItem }) {
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <span className="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">{KIND_LABEL[item.kind]}</span>
       {item.project ? <span className="font-medium text-foreground">{item.project}</span> : null}
-      {item.context ? <span className="min-w-0 truncate">{item.context}</span> : null}
+      {/* On a phone the context gets its own line, so the age stays beside the kind. */}
+      {item.context ? <span className="min-w-0 truncate max-md:order-last max-md:basis-full">{item.context}</span> : null}
       <AgeChip item={item} />
     </div>
   );
@@ -652,6 +659,138 @@ function Recommendation({ item }: { item: InboxItem }) {
   return null;
 }
 
+/** Sideways movement that makes a press a swipe (less, and it stays a tap or a scroll). */
+const SWIPE_LOCK_PX = 10;
+/** A quick flick decides even short of SWIPE_PX. */
+const FLICK_PX_PER_MS = 0.45;
+const FLICK_MIN_PX = 48;
+const FLY_MS = 180;
+
+/**
+ * Swiping a card like a dating app: a sideways drag that starts anywhere on it
+ * (a tap still clicks, an up-and-down drag still scrolls) decides on release, by
+ * distance or by a quick flick. A decision that ends the card flies it off to
+ * that side first; one that does not (the first press on a cautious card only
+ * arms it, a question without a recommendation has nothing to accept) springs
+ * it back. The card moves by style, not state, so the drag stays smooth.
+ */
+function useSwipe({ itemKey, onRight, onLeft, rightLeaves }: { itemKey: string; onRight: () => void; onLeft: () => void; rightLeaves: boolean }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const gesture = useRef<{ id: number; x: number; y: number; dx: number; locked: boolean; lastX: number; lastT: number; v: number } | null>(null);
+  const swipedAt = useRef(0);
+  const [lean, setLean] = useState<-1 | 0 | 1>(0);
+  const leanRef = useRef<-1 | 0 | 1>(0);
+  const latest = useRef({ onRight, onLeft, rightLeaves });
+  latest.current = { onRight, onLeft, rightLeaves };
+
+  const leanTo = (next: -1 | 0 | 1) => {
+    if (leanRef.current === next) return;
+    leanRef.current = next;
+    setLean(next);
+  };
+  const place = (dx: number, ms: number) => {
+    const card = ref.current;
+    if (!card) return;
+    card.style.transition = ms > 0 ? `transform ${ms}ms ease-out, opacity ${ms}ms ease-out` : "none";
+    card.style.transform = dx === 0 ? "" : `translateX(${dx}px) rotate(${dx / 30}deg)`;
+  };
+
+  // Another card (decided, or the list changed under the finger) starts in place.
+  useEffect(() => {
+    gesture.current = null;
+    leanTo(0);
+    place(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemKey]);
+
+  const end = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const g = gesture.current;
+    if (!g || g.id !== event.pointerId) return;
+    gesture.current = null;
+    if (!g.locked) return;
+    swipedAt.current = performance.now();
+    leanTo(0);
+    const dx = g.dx;
+    // A finger that stopped before lifting did not flick.
+    const flick = event.timeStamp - g.lastT < 100 && Math.abs(g.v) > FLICK_PX_PER_MS && Math.abs(dx) > FLICK_MIN_PX && Math.sign(g.v) === Math.sign(dx);
+    if (cancelled || (Math.abs(dx) < SWIPE_PX && !flick)) {
+      place(0, 200);
+      return;
+    }
+    const right = dx > 0;
+    const { onRight, onLeft, rightLeaves } = latest.current;
+    if (right && !rightLeaves) {
+      place(0, 200);
+      onRight();
+      return;
+    }
+    const card = ref.current;
+    place((right ? 1 : -1) * (window.innerWidth + (card?.offsetWidth ?? 0)), FLY_MS);
+    if (card) card.style.opacity = "0.3";
+    window.setTimeout(() => {
+      if (card) {
+        card.style.transition = "none";
+        card.style.opacity = "0";
+        card.style.transform = "";
+      }
+      (right ? onRight : onLeft)();
+      // The next card (or this one again, when it was the last) fades in where it belongs.
+      window.setTimeout(() => {
+        if (!card || card.style.opacity !== "0") return;
+        card.style.transition = "opacity 150ms ease-out";
+        card.style.opacity = "";
+      }, 30);
+    }, FLY_MS);
+  };
+
+  const handlers = {
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+      // Fields, players and code keep their own dragging (typing, seeking, selecting, scrolling code sideways).
+      // An enlarged image is portaled out of the card, but React still bubbles its events here.
+      if (!event.currentTarget.contains(event.target as Node)) return;
+      if ((event.target as HTMLElement).closest("input, textarea, select, video, audio, pre, [contenteditable='true'], [data-no-swipe]")) return;
+      gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, locked: false, lastX: event.clientX, lastT: event.timeStamp, v: 0 };
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const g = gesture.current;
+      if (!g || g.id !== event.pointerId) return;
+      const dx = event.clientX - g.x;
+      const dy = event.clientY - g.y;
+      if (!g.locked) {
+        // Up and down first: a scroll, not a swipe.
+        if (Math.abs(dy) > SWIPE_LOCK_PX && Math.abs(dy) >= Math.abs(dx)) {
+          gesture.current = null;
+          return;
+        }
+        if (Math.abs(dx) < SWIPE_LOCK_PX) return;
+        g.locked = true;
+        try {
+          ref.current?.setPointerCapture(event.pointerId);
+        } catch {
+          // The pointer is already gone; the move below still shows.
+        }
+      }
+      const dt = event.timeStamp - g.lastT;
+      if (dt > 0) g.v = 0.7 * ((event.clientX - g.lastX) / dt) + 0.3 * g.v;
+      g.lastX = event.clientX;
+      g.lastT = event.timeStamp;
+      g.dx = dx;
+      place(dx, 0);
+      leanTo(dx > 40 ? 1 : dx < -40 ? -1 : 0);
+    },
+    onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => end(event, false),
+    onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) => end(event, true),
+    // The click that ends a swipe started on a button or an image is not a press.
+    onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (performance.now() - swipedAt.current > 350) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  };
+  return { ref, lean, handlers };
+}
+
 function CardStack({
   rpc,
   onOpenLink,
@@ -696,44 +835,40 @@ function CardStack({
   onChoose: (option: string) => void;
   onChat: () => void;
 }) {
-  const [drag, setDrag] = useState<{ startX: number; dx: number } | null>(null);
   const { refs, media } = useItemMedia(rpc, item);
   const byOption = useMemo(() => optionMedia(item), [item]);
-  const dx = drag?.dx ?? 0;
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement;
-    if (target.closest("button, input, textarea, a, pre, code")) return;
-    setDrag({ startX: event.clientX, dx: 0 });
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (drag) setDrag({ ...drag, dx: event.clientX - drag.startX });
-  };
-  const onPointerUp = () => {
-    if (!drag) return;
-    const moved = drag.dx;
-    setDrag(null);
-    if (moved > SWIPE_PX) onAccept();
-    else if (moved < -SWIPE_PX) onLater();
-  };
-  const tint = dx > 40 ? "ring-2 ring-primary/50" : dx < -40 ? "ring-2 ring-muted-foreground/40" : "";
+  // A swipe right sends the card away only when it decides it now: not a
+  // question without a recommendation, not the first press on a cautious card.
+  const acceptGoes = !needsRecommendation(item) && (item.caution === null || armed?.action === "accept");
+  const swipe = useSwipe({
+    itemKey: item.id,
+    onRight: onAccept,
+    onLeft: onLater,
+    rightLeaves: acceptGoes,
+  });
 
   return (
     <div className="relative">
       {behind > 0 ? <div className="absolute inset-x-4 -bottom-2 h-full rounded-xl border border-border bg-card/60" aria-hidden /> : null}
       {behind > 1 ? <div className="absolute inset-x-8 -bottom-4 h-full rounded-xl border border-border bg-card/30" aria-hidden /> : null}
       <div
+        ref={swipe.ref}
+        // bb's own sideways swipes on a phone (open the sidebar / the side panel) leave the card alone.
+        data-no-sidebar-swipe=""
+        data-no-secondary-panel-swipe=""
         role="group"
         aria-label={`${KIND_LABEL[item.kind]}: ${item.title}`}
-        className={cn("relative touch-pan-y select-none rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow", tint, drag ? "" : "transition-transform duration-200")}
-        style={{ transform: `translateX(${dx}px) rotate(${dx / 30}deg)` }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => setDrag(null)}
+        className={cn(
+          // pan-y on the card and everything in it (its text box scrolls on its
+          // own, which would otherwise hand sideways moves to the browser); code
+          // blocks keep their own sideways scrolling.
+          "relative touch-pan-y select-none rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow [&_*]:touch-pan-y [&_pre]:touch-auto [&_pre_*]:touch-auto",
+          swipe.lean > 0 ? "ring-2 ring-primary/50" : swipe.lean < 0 ? "ring-2 ring-muted-foreground/40" : "",
+        )}
+        {...swipe.handlers}
       >
-        {dx > 40 ? <span className="absolute right-4 top-4 rounded bg-primary px-2 py-0.5 text-xs text-primary-foreground">{armed ? tr("確定", "Confirm") : item.acceptLabel}</span> : null}
-        {dx < -40 ? <span className="absolute left-4 top-4 rounded bg-muted px-2 py-0.5 text-xs">{tr("あとで", "Later")}</span> : null}
+        {swipe.lean > 0 ? <span className="pointer-events-none absolute right-4 top-4 z-10 rounded bg-primary px-2 py-0.5 text-xs text-primary-foreground">{armed ? tr("確定", "Confirm") : acceptGoes || item.caution ? item.acceptLabel : tr("おすすめなし", "No recommendation")}</span> : null}
+        {swipe.lean < 0 ? <span className="pointer-events-none absolute left-4 top-4 z-10 rounded bg-muted px-2 py-0.5 text-xs">{tr("あとで", "Later")}</span> : null}
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <Header item={item} />
@@ -761,8 +896,8 @@ function CardStack({
               const recommended = item.recommendation?.value === option;
               const armedHere = armed?.action === "choose" && armed.value === option;
               return (
-                <Button key={option} size="sm" variant={recommended ? "default" : "outline"} onClick={() => onChoose(option)} className={cn(armedHere && "ring-2 ring-amber-500")}>
-                  <span className="mr-1 rounded bg-background/30 px-1 text-[10px]">{index + 1}</span>
+                <Button key={option} size="sm" variant={recommended ? "default" : "outline"} onClick={() => onChoose(option)} className={cn("h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left max-md:pointer-coarse:min-h-10", armedHere && "ring-2 ring-amber-500")}>
+                  <span className="mr-1 shrink-0 rounded bg-background/30 px-1 text-[10px]">{index + 1}</span>
                   {option}
                   {armedHere ? tr("（もう一度押すと確定）", " (press again to confirm)") : ""}
                 </Button>
@@ -785,6 +920,7 @@ function CardStack({
             <div className="flex gap-2">
             <Input
               ref={inputRef}
+              className="min-w-0 flex-1"
               value={draft}
               onChange={(event) => onDraft(event.target.value)}
               onKeyDown={(event) => {
@@ -804,17 +940,17 @@ function CardStack({
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button size="sm" variant="ghost" onClick={onLater}>
             <Icon name="ChevronRight" className="size-3.5 rotate-180" />
-            {tr("あとで", "Later")} <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">A</kbd>
+            {tr("あとで", "Later")} <kbd className="ml-1 font-sans text-[10px] pointer-coarse:hidden text-muted-foreground">A</kbd>
           </Button>
           {item.rejectLabel ? (
             <Button size="sm" variant="outline" onClick={onReject}>
-              {item.rejectLabel} <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">X</kbd>
+              {item.rejectLabel} <kbd className="ml-1 font-sans text-[10px] pointer-coarse:hidden text-muted-foreground">X</kbd>
             </Button>
           ) : null}
           {item.canWrite && !writing ? (
             <Button size="sm" variant="outline" onClick={onWrite}>
               <Icon name="Edit" className="size-3.5" />
-              {tr("回答を入力", "Write an answer")} <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">T</kbd>
+              {tr("回答を入力", "Write an answer")} <kbd className="ml-1 font-sans text-[10px] pointer-coarse:hidden text-muted-foreground">T</kbd>
             </Button>
           ) : null}
           {item.severity === "error" ? (
@@ -823,7 +959,7 @@ function CardStack({
           {item.link ? (
             <Button size="sm" variant="outline" onClick={onOpenLink}>
               <Icon name="ExternalLink" className="size-3.5" />
-              {tr("開く", "Open")} <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">O</kbd>
+              {tr("開く", "Open")} <kbd className="ml-1 font-sans text-[10px] pointer-coarse:hidden text-muted-foreground">O</kbd>
             </Button>
           ) : null}
           {item.projectId && item.kind !== "notice" ? (
@@ -840,7 +976,7 @@ function CardStack({
           >
             <Icon name="Check" className="size-3.5" />
             {armed?.action === "accept" ? tr("もう一度押して確定", "Press again to confirm") : item.acceptLabel}
-            <kbd className="ml-1 font-sans text-[10px] opacity-70">E</kbd>
+            <kbd className="ml-1 font-sans text-[10px] pointer-coarse:hidden opacity-70">E</kbd>
           </Button>
         </div>
       </div>
@@ -884,13 +1020,13 @@ function ListRow({
       ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {item.options.map((option) => (
-          <Button key={option} size="sm" variant={item.recommendation?.value === option ? "default" : "outline"} onClick={() => onChoose(option)} className={cn(armed?.action === "choose" && armed.value === option && "ring-2 ring-amber-500")}>
+          <Button key={option} size="sm" variant={item.recommendation?.value === option ? "default" : "outline"} onClick={() => onChoose(option)} className={cn("h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left max-md:pointer-coarse:min-h-10", armed?.action === "choose" && armed.value === option && "ring-2 ring-amber-500")}>
             {option}
           </Button>
         ))}
         {item.recommendation && item.options.length === 0 ? <span className="text-xs text-muted-foreground">{tr("おすすめ", "Recommended")}: {item.recommendation.value}</span> : null}
         {item.recommending ? <span className="text-xs text-muted-foreground">{tr("AI がおすすめを作成中…", "The AI is preparing a recommendation…")}</span> : null}
-        <div className="ml-auto flex gap-1.5">
+        <div className="ml-auto flex flex-wrap justify-end gap-1.5">
           {item.severity === "error" ? (
             <FixWithAI rpc={rpc} projectId={item.projectId} title={`${item.project ?? ""} ${item.title}`.trim()} problem={[item.title, item.context ? tr(`対象: ${item.context}`, `Target: ${item.context}`) : null, item.repositoryDirectory ? tr(`リポジトリ: ${item.repositoryDirectory}`, `Repository: ${item.repositoryDirectory}`) : null, "", item.body].filter((line) => line !== null).join("\n")} className="ml-0" />
           ) : null}

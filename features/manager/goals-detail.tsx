@@ -338,8 +338,8 @@ function DiffView({ call, taskName, onReviewed }: { call: GoalCall; taskName?: s
           <li key={str(file.path)}>
             <button type="button" onClick={() => void open(str(file.path))} className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-muted/50">
               <span className="min-w-0 flex-1 truncate font-mono">{str(file.path)}</span>
-              <span className="text-primary">+{str(file.additions)}</span>
-              <span className="text-destructive">-{str(file.deletions)}</span>
+              <span className="shrink-0 text-primary">+{str(file.additions)}</span>
+              <span className="shrink-0 text-destructive">-{str(file.deletions)}</span>
             </button>
           </li>
         ))}
@@ -552,7 +552,7 @@ function AddTask({ rpc, projectId, call, act, busy, onResult }: { rpc: Rpc; proj
       <Field label={tr("指示", "Instruction")} hint={tr("この指示だけで作業できるように書いてください", "Write it so the work can be done from this instruction alone")}>
         <Textarea rows={5} value={task} onChange={(event) => setTask(event.target.value)} />
       </Field>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="workflow" hint={description}>
           <Select value={workflow} onChange={setWorkflow} label="workflow" options={workflows.map((entry) => ({ value: str(entry.name), label: str(entry.name) }))} />
         </Field>
@@ -625,7 +625,7 @@ function Records({ rpc, projectId, goalId, call, act, busy, refreshKey }: { rpc:
                   {formatTime(entry.recordedAt)} · {str(entry.kind)}
                   {entry.severity ? ` · ${str(entry.severity)}` : ""}
                 </div>
-                <span className="whitespace-pre-wrap">{str(entry.body)}</span>
+                <span className="whitespace-pre-wrap break-words">{str(entry.body)}</span>
               </li>
             ))}
           </ul>
@@ -643,7 +643,7 @@ function Records({ rpc, projectId, goalId, call, act, busy, refreshKey }: { rpc:
               <li key={str(entry.id) || index} className="rounded border border-border bg-background p-2">
                 <span className="text-muted-foreground">{formatTime(entry.recordedAt)}</span>
                 {entry.kind ? <span className="ml-2 text-muted-foreground">{str(entry.kind)}</span> : null}
-                <div className="mt-0.5 whitespace-pre-wrap">{str(entry.summary)}</div>
+                <div className="mt-0.5 whitespace-pre-wrap break-words">{str(entry.summary)}</div>
               </li>
             ))}
           </ul>
@@ -941,7 +941,7 @@ export function GoalDetail({ rpc, projectId, goalId, refreshKey, onBack, onChang
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={status === "completed" ? "muted" : "ok"}>{goalStatus()[status] ?? status}</Chip>
           {execution ? <Chip tone={execution.tone}>{execution.label}</Chip> : null}
-          <span className="min-w-0 flex-1 font-medium">{firstLine(goal.objective) || goalId}</span>
+          <span className="min-w-[min(100%,10rem)] flex-1 break-words font-medium">{firstLine(goal.objective) || goalId}</span>
         </div>
         <div className="mt-1 text-xs text-muted-foreground">
           {str(goal.branch)} → {str(goal.integrationBranch)} · id {goalId.slice(0, 8)}

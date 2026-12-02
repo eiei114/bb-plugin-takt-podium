@@ -17,7 +17,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { FixWithAI } from "../director/fix-ui";
-import { useCachedState } from "../../lib/ui";
+import { SIDEWAYS_SCROLL_CLASS, useCachedState } from "../../lib/ui";
 import { LangSwitch, tr } from "../../lib/i18n";
 
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
@@ -80,7 +80,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 
 function NativeSelect({ value, onChange, options, label }: { value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; label: string }) {
   return (
-    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className="h-8 rounded-md border border-border bg-background px-2 text-sm">
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className="h-8 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-sm">
       {options.map((option) => (
         <option key={option.value} value={option.value}>
           {option.label}
@@ -307,11 +307,11 @@ function ProfileCard({
 
   return (
     <li className="border-b border-border last:border-b-0">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50" aria-expanded={open}>
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2 text-left text-sm hover:bg-muted/50" aria-expanded={open}>
         <Icon name={open ? "ChevronDown" : "ChevronRight"} className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="font-medium">{isNew ? tr("新しいプロファイル", "New profile") : name}</span>
-        {isDefault ? <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary">{tr("既定", "Default")}</span> : null}
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        <span className="min-w-0 break-all font-medium">{isNew ? tr("新しいプロファイル", "New profile") : name}</span>
+        {isDefault ? <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary">{tr("既定", "Default")}</span> : null}
+        <span className="min-w-[min(100%,9rem)] flex-1 truncate text-xs text-muted-foreground">
           {String(profile.provider ?? "")} {String(profile.model ?? "")}
           {effortSpec && options[effortSpec.key] ? ` · ${String(options[effortSpec.key])}` : ""}
           {Array.isArray(options.extensions) && options.extensions.length > 0 ? tr(` · 拡張機能 ${options.extensions.length}`, ` · ${options.extensions.length} ${options.extensions.length === 1 ? "extension" : "extensions"}`) : ""}
@@ -319,7 +319,7 @@ function ProfileCard({
       </button>
       {open ? (
         <div className="space-y-3 border-t border-border bg-muted/30 px-3 py-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={tr("プロファイル名", "Profile name")}>
               <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} aria-label={tr("プロファイル名", "Profile name")} />
             </Field>
@@ -409,7 +409,7 @@ function ProfileCard({
           {Object.keys(otherOptions).length > 0 || Object.keys(otherFields).length > 0 ? (
             <div>
               <div className="mb-1 text-xs font-medium text-muted-foreground">{tr("その他の設定（そのまま保持します。変更は YAML で行ってください）", "Other settings (kept as they are; edit them in YAML)")}</div>
-              <pre className="max-h-32 overflow-auto rounded bg-muted p-2 text-[11px]">
+              <pre className="max-h-32 overflow-auto rounded bg-muted p-2 text-[11px] max-md:whitespace-pre-wrap max-md:break-all">
                 {JSON.stringify({ ...otherFields, ...(Object.keys(otherOptions).length > 0 ? { options: otherOptions } : {}) }, null, 2)}
               </pre>
             </div>
@@ -609,9 +609,9 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
     const current = section(id);
     return (
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold">{current.title}</h2>
+        <h2 className="shrink-0 text-base font-semibold">{current.title}</h2>
         {current.scoped ? <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{scope === "global" ? tr("全体", "Global") : tr("このプロジェクト", "This project")}</span> : null}
-        <div className="ml-auto flex items-center gap-2">{extra}</div>
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">{extra}</div>
       </div>
     );
   };
@@ -635,7 +635,7 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
               className="h-9 pl-8"
             />
           </div>
-          <div role="tablist" aria-label={tr("設定の範囲", "Settings scope")} className="flex rounded-md border border-border p-0.5">
+          <div role="tablist" aria-label={tr("設定の範囲", "Settings scope")} className={cn("flex max-w-full rounded-md border border-border p-0.5", SIDEWAYS_SCROLL_CLASS)}>
             {(
               [
                 ["global", tr("全体（~/.takt）", "Global (~/.takt)")],
@@ -652,7 +652,7 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
                   setNotice(null);
                   setError(null);
                 }}
-                className={cn("rounded px-3 py-1 text-sm", scope === value ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
+                className={cn("shrink-0 whitespace-nowrap rounded px-3 py-1 text-sm max-md:px-2 max-md:pointer-coarse:py-1.5", scope === value ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
               >
                 {label}
               </button>
@@ -675,7 +675,7 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
           ))}
         </nav>
         {notice ? <p className="text-sm text-primary">{notice}</p> : null}
-        {error ? <pre className="whitespace-pre-wrap text-sm text-destructive">{error}</pre> : null}
+        {error ? <pre className="whitespace-pre-wrap break-words text-sm text-destructive">{error}</pre> : null}
       </div>
 
       {nothing ? <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">{tr(`「${query}」に一致する設定はありません。`, `No settings match "${query}".`)}</div> : null}
@@ -710,7 +710,7 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
             {tr("プロファイル・割り当て・runtime.yaml は同じファイル（runtime.yaml）です。両方にある場合はプロジェクトの設定が優先されます（同じ名前のプロファイルは丸ごと置き換わります）。保存する前に TAKT 自身で検証し、元のファイルをバックアップします。", "Profiles, assignments and runtime.yaml are the same file (runtime.yaml). When both exist, the project settings take priority (a profile with the same name is replaced entirely). Before saving, TAKT itself validates the result and the original file is backed up.")}
           </p>
           {file?.validation.warning ? <p className="mt-1 text-xs text-muted-foreground">{file.validation.warning}</p> : null}
-          {file && !file.validation.ok ? <pre className="mt-2 whitespace-pre-wrap rounded bg-destructive/10 p-2 text-[11px] text-destructive">{file.validation.error}</pre> : null}
+          {file && !file.validation.ok ? <pre className="mt-2 whitespace-pre-wrap break-words rounded bg-destructive/10 p-2 text-[11px] text-destructive">{file.validation.error}</pre> : null}
           {file && !file.validation.ok ? (
             <div className="mt-2 flex">
               <FixWithAI rpc={rpc} projectId={projectId} title={tr(`${file.path} が TAKT の検証を通らない`, `${file.path} fails TAKT validation`)} problem={tr(`ファイル: ${file.path}\n\nTAKT（RuntimeProviderFileSchema）の検証エラー:\n${file.validation.error ?? ""}`, `File: ${file.path}\n\nTAKT (RuntimeProviderFileSchema) validation error:\n${file.validation.error ?? ""}`)} />

@@ -158,7 +158,7 @@ export function RuntimePanel({ rpc, projectId, refreshKey }: { rpc: Rpc; project
             ) : null}
           </div>
           <ErrorLine error={action.error} />
-          {output ? <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{output}</p> : null}
+          {output ? <p className="mt-2 whitespace-pre-wrap break-words text-xs text-muted-foreground">{output}</p> : null}
           {status && status.log.length > 0 ? (
             <details className="mt-2">
               <summary className="cursor-pointer text-xs text-muted-foreground">{tr("起動ログ", "Startup log")}</summary>

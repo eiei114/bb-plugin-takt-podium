@@ -182,7 +182,7 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
           <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
         ) : listError ? (
           <EmptyState>
-            <span className="whitespace-pre-wrap">{listError}</span>
+            <span className="whitespace-pre-wrap break-words">{listError}</span>
             <br />
             {tr("PR 番号は下の欄に直接入力できます。", "You can enter the PR number directly in the field below.")}
           </EmptyState>
@@ -201,9 +201,9 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
                   }}
                   className={cn("flex w-full flex-col gap-1 px-3 py-2 text-left text-sm hover:bg-muted/50", selected === pr.number && manual === null ? "bg-primary/10" : "")}
                 >
-                  <span className="flex items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="shrink-0 text-xs text-muted-foreground">#{pr.number}</span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{pr.title}</span>
+                    <span className="min-w-[min(100%,10rem)] flex-1 truncate font-medium">{pr.title}</span>
                     {pr.recommended ? <Chip tone="ok">{tr("おすすめ", "Recommended")}</Chip> : null}
                     {pr.mine ? <Chip>{tr("あなたの PR", "Your PR")}</Chip> : null}
                     {pr.coderabbit === "changes" ? <Chip tone="warn">{tr("CodeRabbit: 修正の指摘", "CodeRabbit: changes requested")}</Chip> : pr.coderabbit === "commented" ? <Chip tone="warn">{tr("CodeRabbit: コメントあり", "CodeRabbit: has comments")}</Chip> : pr.coderabbit === "approved" ? <Chip>{tr("CodeRabbit: 承認", "CodeRabbit: approved")}</Chip> : null}
@@ -230,7 +230,7 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
 
       <Section title={tr("この PR に実行", "Run on this PR")}>
         <div className="space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={tr("PR 番号", "PR number")} hint={selected !== null && manual === null ? tr(`一覧で選択中: #${selected}`, `Selected in the list: #${selected}`) : tr("一覧から選ぶか、番号を入力してください", "Choose from the list or enter a number")}>
               <Input value={manualNumber} onChange={(event) => setManualNumber(event.target.value.replace(/^#/, "").split(/\s/)[0] ?? "")} placeholder={tr("例: 123", "e.g. 123")} inputMode="numeric" list="takt-open-prs" />
               <datalist id="takt-open-prs">
@@ -274,7 +274,7 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
           <Field label={tr("選択テキスト（AI）", "Selection text (AI)")} hint={tr("例: プロンプトの変更以外すべて", "e.g. everything except prompt changes")}>
             <Textarea rows={2} value={text} onChange={(event) => setText(event.target.value)} />
           </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={tr("作者（login）", "Author (login)")}>
               <Input value={author} onChange={(event) => setAuthor(event.target.value)} />
             </Field>

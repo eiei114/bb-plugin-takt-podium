@@ -14,8 +14,8 @@ import { tr } from "../../lib/i18n";
 export function ActionGroup({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <div className="mt-3 first:mt-0">
-      <div className="mb-1 flex items-baseline gap-2">
-        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-2">
+        <span className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
         {hint ? <span className="text-[11px] text-muted-foreground/80">{hint}</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
@@ -41,7 +41,7 @@ export function ConfirmBar({
 }) {
   return (
     <div role="alertdialog" aria-label={tr("確認", "Confirm")} className="mt-3 rounded border border-border bg-background p-2">
-      <p className="whitespace-pre-wrap text-sm">{message}</p>
+      <p className="whitespace-pre-wrap break-words text-sm">{message}</p>
       <div className="mt-2 flex justify-end gap-2">
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
           {tr("やめる", "Cancel")}
@@ -72,7 +72,7 @@ export function TextViewer({ title, text, markdown, onClose }: { title: string; 
   return (
     <PanelFrame title={title} onClose={onClose}>
       <div className="max-h-[28rem] overflow-auto">
-        {markdown ? <Markdown content={text || tr("（空）", "(empty)")} /> : <pre className="whitespace-pre-wrap text-[11px]">{text || tr("（空）", "(empty)")}</pre>}
+        {markdown ? <Markdown content={text || tr("（空）", "(empty)")} /> : <pre className="whitespace-pre-wrap break-words text-[11px]">{text || tr("（空）", "(empty)")}</pre>}
       </div>
     </PanelFrame>
   );
@@ -86,7 +86,7 @@ export function ResultNote({ result }: { result: TaskResult | null }) {
       <div className="flex items-start gap-2">
         <Icon name={result.ok ? "CircleCheck" : "AlertCircle"} className={cn("mt-0.5 size-4 shrink-0", result.ok ? "text-primary" : "text-destructive")} />
         <div className="min-w-0 flex-1">
-          <p className="whitespace-pre-wrap">{result.message}</p>
+          <p className="whitespace-pre-wrap break-words">{result.message}</p>
           {result.url ? (
             <a href={result.url} target="_blank" rel="noreferrer" className="break-all text-xs text-primary hover:underline">
               {result.url}

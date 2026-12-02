@@ -7,10 +7,12 @@
 // or TAKT's clones next to it only); http(s) images and videos load directly;
 // other URLs become links. A click enlarges any of them.
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { Rpc } from "../../lib/ui";
+import { usePortalScopeProps } from "../../lib/portal-scope";
 import { tr } from "../../lib/i18n";
 import type { InboxItem, InboxMedia } from "./contract";
 
@@ -130,8 +132,13 @@ export function lightboxOpen(): boolean {
   return openLightboxes > 0;
 }
 
-/** Full-screen view; Esc or a click outside closes it (before the inbox sees the key). */
+/**
+ * Full-screen view; Esc or a click outside closes it (before the inbox sees the
+ * key). Portaled to the page body: inside the card it would move with a swiped
+ * card and could not be pinch-zoomed on a phone.
+ */
 export function Lightbox({ shown, onClose }: { shown: Shown; onClose: () => void }) {
+  const scope = usePortalScopeProps();
   useEffect(() => {
     openLightboxes += 1;
     return () => {
@@ -148,23 +155,33 @@ export function Lightbox({ shown, onClose }: { shown: Shown; onClose: () => void
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
-  return (
-    <div role="dialog" aria-label={shown.label} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-black/85 p-4" onClick={onClose}>
-      <div onClick={(event) => event.stopPropagation()}>
+  return createPortal(
+    <div
+      {...scope}
+      role="dialog"
+      aria-label={shown.label}
+      data-no-sidebar-swipe=""
+      data-no-secondary-panel-swipe=""
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-black/85 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"
+      onClick={onClose}
+    >
+      <div className="min-h-0 max-w-full" onClick={(event) => event.stopPropagation()}>
         <Preview shown={shown} large />
       </div>
-      <div className="flex items-center gap-3 text-xs text-white/80" onClick={(event) => event.stopPropagation()}>
-        <span className="max-w-[70vw] truncate">{shown.label}</span>
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-white/80" onClick={(event) => event.stopPropagation()}>
+        <span className="min-w-0 max-w-[70vw] truncate">{shown.label}</span>
         {shown.src && shown.src.startsWith("http") ? (
           <a href={shown.src} target="_blank" rel="noreferrer" className="underline">
             {tr("新しいタブで開く", "Open in new tab")}
           </a>
         ) : null}
         <Button size="sm" variant="outline" onClick={onClose}>
-          {tr("閉じる（Esc）", "Close (Esc)")}
+          {tr("閉じる", "Close")}
+          <span className="pointer-coarse:hidden">{tr("（Esc）", " (Esc)")}</span>
         </Button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -177,7 +194,7 @@ export function MediaGallery({ refs, media, skip = [] }: { refs: MediaRef[]; med
   return (
     <div className="mt-3 space-y-2">
       {visual.length > 0 ? (
-        <div className={cn("grid gap-2", visual.length > 1 ? "sm:grid-cols-2" : "")}>
+        <div className={cn("grid grid-cols-1 gap-2", visual.length > 1 ? "sm:grid-cols-2" : "")}>
           {visual.map((entry) => {
             const shown = shownOf(entry, media)!;
             return (
@@ -231,7 +248,7 @@ export function OptionCards({
 }) {
   const [open, setOpen] = useState<Shown | null>(null);
   return (
-    <div className={cn("mt-3 grid gap-2", item.options.length > 1 ? "sm:grid-cols-2" : "")}>
+    <div className={cn("mt-3 grid grid-cols-1 gap-2", item.options.length > 1 ? "sm:grid-cols-2" : "")}>
       {item.options.map((option, index) => {
         const entry = byOption.get(option);
         const shown = entry ? shownOf(entry, media) : null;
@@ -249,11 +266,11 @@ export function OptionCards({
                 )}
               </button>
             ) : null}
-            <div className="mt-2 flex items-center gap-2">
-              <span className="rounded bg-muted px-1.5 text-[11px]">{index + 1}</span>
-              <span className="min-w-0 flex-1 truncate text-sm">{option}</span>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="shrink-0 rounded bg-muted px-1.5 text-[11px]">{index + 1}</span>
+              <span className="min-w-[min(100%,8rem)] flex-1 break-words text-sm">{option}</span>
               {recommended ? <span className="shrink-0 text-[11px] text-primary">{tr("おすすめ", "Recommended")}</span> : null}
-              <Button size="sm" variant={recommended ? "default" : "outline"} onClick={() => onChoose(option)}>
+              <Button size="sm" variant={recommended ? "default" : "outline"} className="ml-auto" onClick={() => onChoose(option)}>
                 {armedValue === option ? tr("もう一度押して確定", "Press again to confirm") : tr("これにする", "Choose this")}
               </Button>
             </div>

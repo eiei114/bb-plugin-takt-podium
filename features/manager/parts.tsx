@@ -17,7 +17,7 @@ export function SubTabs<T extends string>({ value, onChange, items }: { value: T
           aria-selected={value === item.id}
           onClick={() => onChange(item.id)}
           className={cn(
-            "inline-flex h-7 items-center gap-1 rounded-md px-3 text-xs font-medium",
+            "inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-3 text-xs font-medium max-md:pointer-coarse:h-8",
             value === item.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -58,7 +58,7 @@ export function ConfirmButton({
   }
   return (
     <div role="alertdialog" className="w-full rounded-md border border-border bg-background p-2 text-xs">
-      <div className="mb-2 whitespace-pre-wrap">{prompt}</div>
+      <div className="mb-2 whitespace-pre-wrap break-words">{prompt}</div>
       <div className="flex gap-2">
         <Button
           size="sm"
@@ -95,7 +95,7 @@ export function Pre({ children, className }: { children: ReactNode; className?: 
 
 export function Chip({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "ok" | "warn" | "bad" }) {
   const toneClass = { muted: "bg-muted text-muted-foreground", ok: "bg-primary/15 text-primary", warn: "bg-amber-500/15 text-amber-600 dark:text-amber-400", bad: "bg-destructive/15 text-destructive" }[tone];
-  return <span className={cn("inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-medium", toneClass)}>{children}</span>;
+  return <span className={cn("inline-flex max-w-full shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-medium", toneClass)}>{children}</span>;
 }
 
 /** Live log of a job: scrolls to the end when new lines arrive. */

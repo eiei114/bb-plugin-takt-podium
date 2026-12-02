@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { callAllPages, EmptyState, ErrorLine, errorText, Section, Select, str, useAction, type Json, type Rpc } from "../../lib/ui";
+import { callAllPages, EmptyState, ErrorLine, errorText, revealOnPhone, Section, Select, str, useAction, type Json, type Rpc } from "../../lib/ui";
 import type {
   CommandOutput,
   FacetEntry,
@@ -266,7 +266,7 @@ function PromptOutput({ result, onClose, title }: { result: CommandOutput; onClo
         </Button>
       </div>
       {failed ? <p className="mb-2 text-xs text-amber-600 dark:text-amber-400">{tr("TAKT がプレビューを途中で打ち切りました。ここまでの内容を表示します。", "TAKT cut the preview short. Showing what was produced so far.")}</p> : null}
-      <pre className="mb-2 whitespace-pre-wrap text-[11px] text-muted-foreground">{head.trim()}</pre>
+      <pre className="mb-2 whitespace-pre-wrap break-words text-[11px] text-muted-foreground">{head.trim()}</pre>
       {steps.map((step) => (
         <details key={`${step.number}-${step.title}`} className="mb-1 rounded border border-border">
           <summary className="cursor-pointer px-2 py-1 text-sm">
@@ -606,9 +606,10 @@ function WorkflowsView({
   );
   const current = stack[stack.length - 1] ?? null;
   const rootName = stack[0] ?? null;
+  const workflowDetailRef = useRef<HTMLDivElement | null>(null);
 
   return (
-    <div className="grid gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
       <div className="min-w-0">
         <SearchBox value={query} onChange={setQuery} placeholder={tr("名前・説明で検索", "Search by name or description")} />
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -634,12 +635,15 @@ function WorkflowsView({
           ) : shown.length === 0 ? (
             <EmptyState>{tr("該当するワークフローがありません。", "No matching workflows.")}</EmptyState>
           ) : (
-            <ul className="max-h-[70vh] space-y-1 overflow-auto">
+            <ul className="max-h-[70vh] space-y-1 overflow-auto max-md:max-h-[50vh]">
               {shown.map((item) => (
                 <li key={item.name}>
                   <button
                     type="button"
-                    onClick={() => setStack([item.name])}
+                    onClick={() => {
+                      setStack([item.name]);
+                      revealOnPhone(workflowDetailRef.current);
+                    }}
                     className={cn("w-full rounded-lg border border-border px-3 py-2 text-left hover:bg-muted", rootName === item.name && "bg-muted")}
                   >
                     <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
@@ -654,7 +658,7 @@ function WorkflowsView({
           )}
         </div>
       </div>
-      <div className="min-w-0">
+      <div ref={workflowDetailRef} className="min-w-0 scroll-mt-2">
         {current === null ? (
           <EmptyState>{tr("ワークフローを選ぶと、ステップの流れを確認できます。", "Select a workflow to see its step flow.")}</EmptyState>
         ) : (
@@ -685,6 +689,7 @@ function FacetsView({ rpc, projectId, reloadKey, onChanged }: { rpc: Rpc; projec
   const [type, setType] = useState<FacetType>("personas");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<FacetEntry | null>(null);
+  const facetDetailRef = useRef<HTMLDivElement | null>(null);
   const [content, setContent] = useState<{ content: string; path: string } | null>(null);
   const [contentError, setContentError] = useState<string | null>(null);
   const [raw, setRaw] = useState(false);
@@ -757,7 +762,7 @@ function FacetsView({ rpc, projectId, reloadKey, onChanged }: { rpc: Rpc; projec
           </Button>
         ))}
       </div>
-      <div className="mt-3 grid gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
+      <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
         <div className="min-w-0">
           <SearchBox value={query} onChange={setQuery} placeholder={tr("名前・内容の見出しで検索", "Search by name or content heading")} />
           <ErrorLine error={loadError} />
@@ -767,12 +772,12 @@ function FacetsView({ rpc, projectId, reloadKey, onChanged }: { rpc: Rpc; projec
             ) : shown.length === 0 ? (
               <EmptyState>{tr("該当するファセットがありません。", "No matching facets.")}</EmptyState>
             ) : (
-              <ul className="max-h-[70vh] space-y-1 overflow-auto">
+              <ul className="max-h-[70vh] space-y-1 overflow-auto max-md:max-h-[50vh]">
                 {shown.map((facet) => {
                   const active = selected?.type === facet.type && selected.name === facet.name && selected.source === facet.source;
                   return (
                     <li key={`${facet.source}:${facet.name}`}>
-                      <button type="button" onClick={() => setSelected(facet)} className={cn("w-full rounded-lg border border-border px-3 py-1.5 text-left hover:bg-muted", active && "bg-muted")}>
+                      <button type="button" onClick={() => { setSelected(facet); revealOnPhone(facetDetailRef.current); }} className={cn("w-full rounded-lg border border-border px-3 py-1.5 text-left hover:bg-muted", active && "bg-muted")}>
                         <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
                           <span className="break-all">{facet.name}</span>
                           <SourceBadge source={facet.source} />
@@ -787,7 +792,7 @@ function FacetsView({ rpc, projectId, reloadKey, onChanged }: { rpc: Rpc; projec
             )}
           </div>
         </div>
-        <div className="min-w-0">
+        <div ref={facetDetailRef} className="min-w-0 scroll-mt-2">
           {selected === null ? (
             <EmptyState>{tr("ファセットを選ぶと、内容を確認できます。", "Select a facet to see its content.")}</EmptyState>
           ) : (
@@ -945,7 +950,7 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
               <li key={pkg.scope} className="rounded-lg border border-border bg-card px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <Icon name="Archive" className="size-4 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 break-all text-sm font-medium">{pkg.scope}</span>
+                  <span className="min-w-[min(100%,10rem)] flex-1 break-all text-sm font-medium">{pkg.scope}</span>
                   {pkg.ref !== "" ? <Badge>{pkg.ref}{pkg.commit !== "" ? ` ${pkg.commit}` : ""}</Badge> : null}
                   <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setRemoving(pkg.scope)}>
                     <Icon name="Trash2" className="size-3.5" />

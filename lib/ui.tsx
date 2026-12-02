@@ -152,6 +152,33 @@ export function firstLine(value: unknown): string {
 // ---------------------------------------------------------------------------
 // Small UI pieces
 
+/**
+ * For a page's scroll container (and anything portaled out of it). On a phone:
+ * no sideways panning, so a row a few pixels too wide cannot make the page slide
+ * while it scrolls; and form fields at 16 px, so iOS does not zoom the page in
+ * when one is focused.
+ */
+export const MOBILE_PAGE_CLASS = "overflow-x-hidden overscroll-x-none overscroll-y-contain pointer-coarse:[&_:is(input,select,textarea)]:text-base";
+
+/** A row that scrolls sideways when it does not fit (tab strips on a phone), without a scrollbar. */
+export const SIDEWAYS_SCROLL_CLASS = "overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+
+/**
+ * Flexible text in a wrapping row: it keeps at least this width (or the row's),
+ * so the buttons beside it move to the next line instead of squeezing it into
+ * one character per line.
+ */
+export const WRAP_TEXT_CLASS = "min-w-[min(100%,14rem)] flex-1";
+
+/**
+ * On a phone a list's detail sits under the list (one column): bring it into
+ * view after a pick, or the tap seems to do nothing.
+ */
+export function revealOnPhone(element: HTMLElement | null): void {
+  if (!element || !window.matchMedia("(max-width: 767px)").matches) return;
+  window.requestAnimationFrame(() => element.scrollIntoView({ behavior: "smooth", block: "start" }));
+}
+
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
     <div role="status" className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
@@ -163,7 +190,7 @@ export function EmptyState({ children }: { children: ReactNode }) {
 export function ErrorLine({ error }: { error: string | null }) {
   if (error === null) return null;
   return (
-    <p role="alert" className="mt-2 whitespace-pre-wrap text-sm text-destructive">
+    <p role="alert" className="mt-2 whitespace-pre-wrap break-words text-sm text-destructive">
       {error}
     </p>
   );
@@ -202,8 +229,8 @@ export function StatusBadge({ status }: { status: string }) {
 export function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <section className="mt-5">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+        <h2 className="shrink-0 text-sm font-semibold">{title}</h2>
         {actions}
       </div>
       {children}
@@ -223,13 +250,13 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
   );
 }
 
-export function Select({ value, onChange, options, label }: { value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; label: string }) {
+export function Select({ value, onChange, options, label, className }: { value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; label: string; className?: string }) {
   return (
     <select
       aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="h-8 max-w-full rounded-md border border-border bg-background px-2 text-sm"
+      className={cn("h-8 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-sm max-md:pointer-coarse:h-9", className)}
     >
       {options.map((option) => (
         <option key={option.value} value={option.value}>

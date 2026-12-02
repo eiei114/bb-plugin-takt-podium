@@ -19,7 +19,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { EmptyState, ErrorLine, errorText, formatTime, PROJECT_KEY, Section, Select, str, useAction, type Json, type Rpc, useCachedState } from "../../lib/ui";
+import { EmptyState, ErrorLine, errorText, formatTime, PROJECT_KEY, Section, Select, str, useAction, MOBILE_PAGE_CLASS, WRAP_TEXT_CLASS, type Json, type Rpc, useCachedState } from "../../lib/ui";
 import type { DirectorConversation, DirectorGoal, DirectorHistory, DirectorInquiry, DirectorManager, DirectorOverview } from "./contract";
 import type { UpdateJobStatus } from "../update/contract";
 import { tr, useLang } from "../../lib/i18n";
@@ -366,7 +366,7 @@ function ProviderChoices({
               </div>
             ) : null}
             {job.tail.length > 1 ? (
-              <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-muted/60 p-2 font-mono text-[11px] leading-relaxed">{job.tail.slice(-12).join("\n")}</pre>
+              <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/60 p-2 font-mono text-[11px] leading-relaxed">{job.tail.slice(-12).join("\n")}</pre>
             ) : null}
           </div>
         );
@@ -414,7 +414,7 @@ function StatusCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">{tr("状態", "Status")}</span>
         <Chip>{tr("実験的", "Experimental")}</Chip>
-        <span className="min-w-0 flex-1 text-xs text-muted-foreground">{tr("依頼を担当のマネージャーに割り振り、ゴールの登録案を作り、合意した範囲内の質問に答えます。人の判断が必要な質問はあなたに回します。", "Routes requests to the responsible manager, drafts goal proposals, and answers questions within the agreed scope. Questions that need a human decision are passed to you.")}</span>
+        <span className={cn(WRAP_TEXT_CLASS, "text-xs text-muted-foreground")}>{tr("依頼を担当のマネージャーに割り振り、ゴールの登録案を作り、合意した範囲内の質問に答えます。人の判断が必要な質問はあなたに回します。", "Routes requests to the responsible manager, drafts goal proposals, and answers questions within the agreed scope. Questions that need a human decision are passed to you.")}</span>
         <Button size="sm" variant="ghost" onClick={onReload} aria-label={tr("再読み込み", "Reload")}>
           <Icon name="ArrowReloadHorizontal" className="size-3.5" />
         </Button>
@@ -442,8 +442,8 @@ function StatusCard({
       <ErrorLine error={install.error} />
       <ErrorLine error={error} />
       {overview && overview.errors.length > 0 ? (
-        <div className="mt-1 flex items-center gap-2">
-          <p className="min-w-0 flex-1 text-xs text-destructive">{tr("読めなかったマネージャー: ", "Managers that could not be read: ")}{overview.errors.join(tr("、", ", "))}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <p className={cn(WRAP_TEXT_CLASS, "text-xs text-destructive")}>{tr("読めなかったマネージャー: ", "Managers that could not be read: ")}{overview.errors.join(tr("、", ", "))}</p>
           <FixWithAI rpc={rpc} projectId={projectId} title={tr("TAKT のマネージャー一覧に読めないものがある", "Some managers in the TAKT manager list cannot be read")} problem={tr(`TAKT（listDirectorManagers）が読めなかったマネージャー:\n${overview.errors.map((entry) => `- ${entry}`).join("\n")}\n\n~/.takt の projects / conversations と、各リポジトリの .takt を確認してください。`, `Managers that TAKT (listDirectorManagers) could not read:\n${overview.errors.map((entry) => `- ${entry}`).join("\n")}\n\nCheck projects / conversations under ~/.takt and the .takt in each repository.`)} />
         </div>
       ) : null}
@@ -553,7 +553,7 @@ function ManagerCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{manager.name}</span>
         {manager.kind === "workspace" ? <Chip>{tr("ワークスペース", "Workspace")}</Chip> : null}
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={repos}>
+        <span className="min-w-[min(100%,8rem)] flex-1 truncate text-xs text-muted-foreground" title={repos}>
           {repos}
         </span>
         <WorkBadge work={work} />
@@ -615,7 +615,7 @@ function GoalRow({ goal, manager, tell, busy }: { goal: DirectorGoal; manager: D
   return (
     <li className="flex flex-wrap items-center gap-2 px-2 py-1.5">
       <Chip tone={finished ? "muted" : "primary"}>{label}</Chip>
-      <span className="min-w-0 flex-1 truncate" title={goal.objective}>
+      <span className="min-w-[min(100%,10rem)] flex-1 truncate" title={goal.objective}>
         {goal.objective}
       </span>
       <Chip>{goal.creationOrigin === "director" ? tr("ディレクターが作成", "Created by the director") : tr("マネージャーが作成", "Created by the manager")}</Chip>
@@ -673,7 +673,7 @@ function HistorySection({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
       <ErrorLine error={error} />
       {history === null && !error ? <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState> : null}
       {history !== null ? (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
             <p className="mb-1 text-xs font-medium text-muted-foreground">{tr("マネージャーへの依頼（受付順）", "Requests to managers (in order received)")}</p>
             {delegations.length === 0 ? (
@@ -699,8 +699,8 @@ function HistorySection({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
                           {tr("結果を見る", "View result")}
                         </button>
                       </div>
-                      {opened[`${key}:request`] ? <pre className="mt-1 whitespace-pre-wrap rounded bg-muted p-2 text-xs">{opened[`${key}:request`]}</pre> : null}
-                      {opened[`${key}:reply`] ? <pre className="mt-1 whitespace-pre-wrap rounded bg-muted p-2 text-xs">{opened[`${key}:reply`]}</pre> : null}
+                      {opened[`${key}:request`] ? <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{opened[`${key}:request`]}</pre> : null}
+                      {opened[`${key}:reply`] ? <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{opened[`${key}:reply`]}</pre> : null}
                     </li>
                   );
                 })}
@@ -722,7 +722,7 @@ function HistorySection({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
                         {entry.managerResultOperationId ? <Chip>{tr("マネージャーからの結果", "Result from the manager")}</Chip> : null}
                         <span className="ml-auto">{formatTime(entry.recordedAt)}</span>
                       </div>
-                      <p className="mt-1 whitespace-pre-wrap">{opened[key] ?? str(entry.preview)}</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words">{opened[key] ?? str(entry.preview)}</p>
                       {Number(entry.messageBytes ?? 0) > 384 && !opened[key] ? (
                         <button type="button" className="mt-1 text-xs text-primary hover:underline" onClick={() => void read(key, "notification", id)}>
                           {tr("全文を表示", "Show full text")}
@@ -806,7 +806,7 @@ export function DirectorPage({ embedded = false }: { embedded?: boolean } = {}) 
   }, []);
 
   return (
-    <div className={embedded ? "" : "h-full min-h-0 flex-1 overflow-y-auto"}>
+    <div className={embedded ? "" : cn("h-full min-h-0 flex-1 overflow-y-auto", MOBILE_PAGE_CLASS)}>
       <div className={embedded ? "" : "mx-auto box-border w-full max-w-4xl px-4 pb-6 pt-3 md:px-5 md:pt-4"}>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-base font-semibold">{tr("ディレクター", "Director")}</h1>
