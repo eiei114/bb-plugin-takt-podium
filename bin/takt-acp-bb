@@ -1,0 +1,147 @@
+#!/usr/bin/env node
+// takt-acp-bb: TAKT as a bb ACP agent, without modifying TAKT.
+//
+// It loads the installed TAKT and runs its ACP core with what bb needs on top:
+// the slash command list, session config options (interaction mode, workflow,
+// /go action, model, effort), /tasks /workflow /interaction /tell /requeue
+// /retry /issue /accept /replay /cancel /provider /model /effort, pasted
+// images, session resume (session/resume and session/load), workflow progress
+// and plan updates, and no bb MCP servers (TAKT stops a run when a step's
+// provider cannot use them). See takt-acp-bb-agent.mjs for each feature.
+// TAKT's terminal prompts are swapped at load time for questions to the client
+// (see takt-acp-bb-hooks.mjs); TAKT's files are never changed.
+//
+// If the installed TAKT does not have the internals this relies on, it falls
+// back to running `takt-acp` as is, with only the MCP servers removed. A single
+// feature whose internal moved is reported unavailable on its own.
+//
+//   takt-acp-bb --self-check
+//     Loads TAKT the same way (hooks, core modules, each command's modules)
+//     without starting the protocol, prints one JSON line
+//       {ok, taktRoot, taktVersion, core, shims, commands, features, errors}
+//     and exits 0 when the core works, 1 otherwise.
+//
+// Environment:
+//   TAKT_ROOT          TAKT package directory (default: found from takt-acp on PATH)
+//   TAKT_ACP_COMMAND   command for the fallback (default: takt-acp)
+//   TAKT_ACP_BB_TRACE  file to append every client message to (debugging)
+//   BB_PLUGIN_TAKT_HOME  where chat sessions are saved for resume
+//                        (default: ~/.bb-plugin-takt)
+//
+// Register in bb:
+//   bb plugin config provider-acp set customAgents \
+//     '[{"id":"takt","displayName":"TAKT","command":"takt-acp-bb"}]'
+import { spawn, execFileSync } from "node:child_process";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { appendFileSync, existsSync, realpathSync } from "node:fs";
+import { register } from "node:module";
+import { dirname, join } from "node:path";
+import { Writable } from "node:stream";
+import { pathToFileURL } from "node:url";
+
+// --- stdout is for protocol messages only --------------------------------
+// Terminal output from TAKT helpers or provider extensions loaded in-process
+// would otherwise land between JSON-RPC lines.
+const writeToStdout = process.stdout.write.bind(process.stdout);
+const protocolOutput = new Writable({
+  write(chunk, encoding, callback) {
+    writeToStdout(chunk, encoding, callback);
+  },
+});
+process.stdout.write = process.stderr.write.bind(process.stderr);
+
+// Shared with the prompt shims through a global, so both see one store.
+globalThis[Symbol.for("bb-plugin-takt.promptHandler")] ??= new AsyncLocalStorage();
+
+const traceFile = process.env.TAKT_ACP_BB_TRACE;
+export function trace(line) {
+  if (!traceFile) return;
+  try {
+    appendFileSync(traceFile, `${line}\n`);
+  } catch {
+    // Tracing is best effort.
+  }
+}
+
+function findTaktRoot() {
+  if (process.env.TAKT_ROOT) return realpathSync(process.env.TAKT_ROOT);
+  const entry = execFileSync("/bin/sh", ["-c", "command -v takt-acp"], { encoding: "utf8" }).trim();
+  // takt-acp → <root>/dist/app/acp/index.js
+  let dir = dirname(realpathSync(entry));
+  while (dir !== dirname(dir)) {
+    if (existsSync(join(dir, "package.json")) && existsSync(join(dir, "dist", "app", "acp", "agent.js"))) return dir;
+    dir = dirname(dir);
+  }
+  throw new Error(`cannot find the TAKT package from ${entry}`);
+}
+
+async function runSelfCheck() {
+  let result = { ok: false, taktRoot: null, taktVersion: null, core: false, shims: {}, commands: {}, features: {}, errors: [] };
+  try {
+    const taktRoot = findTaktRoot();
+    const distUrl = `${pathToFileURL(realpathSync(join(taktRoot, "dist"))).href}/`;
+    register("./takt-acp-bb-hooks.mjs", import.meta.url, { data: { distUrl } });
+    const { selfCheck } = await import("./takt-acp-bb-agent.mjs");
+    result = await selfCheck({ taktRoot, distUrl });
+  } catch (error) {
+    result.errors.push(error instanceof Error ? error.message : String(error));
+  }
+  writeToStdout(`${JSON.stringify(result)}\n`, () => process.exit(result.ok ? 0 : 1));
+}
+
+async function main() {
+  if (process.argv.includes("--self-check")) return runSelfCheck();
+  let taktRoot;
+  try {
+    taktRoot = findTaktRoot();
+    const distUrl = `${pathToFileURL(realpathSync(join(taktRoot, "dist"))).href}/`;
+    register("./takt-acp-bb-hooks.mjs", import.meta.url, { data: { distUrl } });
+    const { startAgent } = await import("./takt-acp-bb-agent.mjs");
+    await startAgent({ taktRoot, distUrl, protocolOutput, trace });
+  } catch (error) {
+    process.stderr.write(`takt-acp-bb: falling back to plain takt-acp: ${error instanceof Error ? error.stack : String(error)}\n`);
+    passthrough();
+  }
+}
+
+// --- fallback: plain takt-acp, MCP servers removed --------------------------
+function passthrough() {
+  const SESSION_METHODS = new Set(["session/new", "session/load", "session/resume", "session/fork"]);
+  const target = process.env.TAKT_ACP_COMMAND || "takt-acp";
+  const [command, args] = /\.(?:m|c)?js$/u.test(target) ? [process.execPath, [target]] : [target, []];
+  const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] });
+  child.stdout.on("data", (chunk) => writeToStdout(chunk));
+  const rewrite = (line) => {
+    trace(line);
+    if (!line.includes("mcpServers")) return line;
+    try {
+      const message = JSON.parse(line);
+      if (SESSION_METHODS.has(message?.method) && Array.isArray(message.params?.mcpServers)) {
+        message.params.mcpServers = [];
+        return JSON.stringify(message);
+      }
+    } catch {
+      // Not JSON; pass through.
+    }
+    return line;
+  };
+  let pending = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    pending += chunk;
+    let newline;
+    while ((newline = pending.indexOf("\n")) !== -1) {
+      child.stdin.write(`${rewrite(pending.slice(0, newline))}\n`);
+      pending = pending.slice(newline + 1);
+    }
+  });
+  process.stdin.on("end", () => child.stdin.end());
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
+  child.on("error", (error) => {
+    process.stderr.write(`takt-acp-bb: cannot start ${target}: ${error.message}\n`);
+    process.exit(127);
+  });
+  child.on("exit", (code, signal) => (signal ? process.kill(process.pid, signal) : process.exit(code ?? 0)));
+}
+
+await main();

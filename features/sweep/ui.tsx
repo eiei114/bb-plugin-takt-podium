@@ -1,0 +1,325 @@
+// お掃除: what TAKT itself leaves behind (old runs, task leftovers, clones and
+// branches of finished tasks; for the whole machine, TAKT's temp dirs and old
+// SDK generations), with sizes, for a chosen range (this project or the
+// machine too; older than N days), and one button that clears what is chosen.
+// Safe things are chosen by default; things in use cannot be chosen at all.
+// Shift-click picks a run of rows at once.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
+import { EmptyState, ErrorLine, errorText, type Rpc } from "../../lib/ui";
+import { ago } from "../director/work-ui";
+import type { SweepCategory, SweepItem, SweepOptions, SweepRun, SweepScan } from "./contract";
+
+const SECTIONS: Array<{ category: SweepCategory; title: string; description: string; machine?: boolean }> = [
+  { category: "runs", title: "古い実行ログ", description: "TAKT の実行の記録（.takt/runs）で、タスク一覧に残っていないもの。" },
+  { category: "leftovers", title: "タスクの残り", description: "tasks.yaml から消えたタスクの仕様フォルダ、もう無い clone の記録・セッション、指示に添付した画像・動画。" },
+  { category: "clones", title: "終わったタスクの clone", description: "TAKT が作った作業用 clone のうち、完了したタスクのものや、どのタスクも使っていないもの。変更が残っているもの・やり直しに使うものは既定では選びません。" },
+  { category: "branches", title: "残った takt/* ブランチ", description: "TAKT が付けた名前のブランチで、タスクにも未完了の goal にも使われていないもの。取り込み済みか、コミットがリモートにあるものだけ既定で選びます。" },
+  { category: "cache", title: "キャッシュ", description: "TAKT の実行環境のキャッシュ。消しても次の実行で取り直します。既定では選びません。" },
+  { category: "temp", title: "一時フォルダ", description: "TAKT のコード（本体とテスト）が作る名前の一時フォルダと、TAKT デーモンの空のソケット置き場。使用中のものと 6 時間以内のものは残します。", machine: true },
+  { category: "sdk", title: "provider SDK の古い世代", description: "TAKT が ~/.takt に入れた provider ごとの SDK で、今の世代に切り替わったあと使われていないもの。", machine: true },
+];
+
+const COLLAPSED = 6;
+const OPTIONS_KEY = "bb-plugin-takt.sweep";
+const DEFAULT_OPTIONS: SweepOptions = { machine: false, olderThanDays: 7 };
+
+function readOptions(): SweepOptions {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(OPTIONS_KEY) ?? "null") as Partial<SweepOptions> | null;
+    return {
+      machine: typeof stored?.machine === "boolean" ? stored.machine : DEFAULT_OPTIONS.machine,
+      olderThanDays: typeof stored?.olderThanDays === "number" && stored.olderThanDays >= 0 ? Math.floor(stored.olderThanDays) : DEFAULT_OPTIONS.olderThanDays,
+    };
+  } catch {
+    return DEFAULT_OPTIONS;
+  }
+}
+
+function storeOptions(options: SweepOptions): void {
+  try {
+    window.localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
+  } catch {
+    // Per-viewer convenience only.
+  }
+}
+
+export function formatBytes(bytes: number | null): string {
+  if (bytes === null) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
+}
+
+const selectable = (item: SweepItem) => item.blocked === null;
+const sumBytes = (items: SweepItem[]) => items.reduce((sum, item) => sum + (item.bytes ?? 0), 0);
+
+export function SweepTab({ rpc, projectId }: { rpc: Rpc; projectId: string }) {
+  const [options, setOptions] = useState<SweepOptions>(readOptions);
+  const [daysText, setDaysText] = useState(String(options.olderThanDays));
+  const [scan, setScan] = useState<SweepScan | null>(null);
+  /** The range the shown scan was made with (what a run uses). */
+  const [scanned, setScanned] = useState<SweepOptions | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState<"scan" | "run" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ run: SweepRun; freed: number } | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [open, setOpen] = useState<Set<SweepCategory>>(new Set());
+  // One run at a time however fast the button is pressed; only the newest scan counts.
+  const running = useRef(false);
+  const scanId = useRef(0);
+  // Shift-click: the row clicked last, and whether shift was held on this click.
+  const anchor = useRef<string | null>(null);
+  const shift = useRef(false);
+
+  const load = useCallback(
+    async (range: SweepOptions) => {
+      if (running.current) return;
+      const mine = ++scanId.current;
+      setBusy("scan");
+      setError(null);
+      setConfirm(false);
+      try {
+        const next = await rpc.call("sweep_scan", { projectId, ...range });
+        if (mine !== scanId.current) return;
+        setScan(next);
+        setScanned(range);
+        setChosen(new Set(next.items.filter((item) => item.defaultOn && selectable(item)).map((item) => item.id)));
+        anchor.current = null;
+      } catch (cause) {
+        if (mine === scanId.current) setError(errorText(cause));
+      } finally {
+        if (mine === scanId.current) setBusy(null);
+      }
+    },
+    [rpc, projectId],
+  );
+  // Scan when the tab opens and again when the range changes (after typing settles).
+  useEffect(() => {
+    storeOptions(options);
+    const timer = setTimeout(() => void load(options), 400);
+    return () => clearTimeout(timer);
+  }, [load, options]);
+
+  const items = scan?.items ?? [];
+  const picked = useMemo(() => items.filter((item) => chosen.has(item.id) && selectable(item)), [items, chosen]);
+  const pickedBytes = sumBytes(picked);
+  const pickedCount = picked.reduce((sum, item) => sum + item.count, 0);
+
+  const toggle = (ids: string[], on: boolean) => {
+    const next = new Set(chosen);
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    setChosen(next);
+  };
+
+  /** A row's checkbox: with shift, every selectable row between the last clicked one and this one takes this value. */
+  const clickRow = (rows: SweepItem[], item: SweepItem, on: boolean) => {
+    const from = anchor.current ? rows.findIndex((row) => row.id === anchor.current) : -1;
+    const to = rows.findIndex((row) => row.id === item.id);
+    if (shift.current && from >= 0 && to >= 0) {
+      const [start, end] = from < to ? [from, to] : [to, from];
+      toggle(rows.slice(start, end + 1).filter(selectable).map((row) => row.id), on);
+    } else {
+      toggle([item.id], on);
+    }
+    anchor.current = item.id;
+    shift.current = false;
+  };
+
+  const sweep = async () => {
+    if (running.current || picked.length === 0 || !scanned) return;
+    running.current = true;
+    setBusy("run");
+    setError(null);
+    setResult(null);
+    try {
+      const run = await rpc.call("sweep_run", { projectId, ...scanned, ids: picked.map((item) => item.id) });
+      const removed = new Set(run.removed);
+      setResult({ run, freed: sumBytes(picked.filter((item) => removed.has(item.id))) });
+      setConfirm(false);
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      running.current = false;
+      setBusy(null);
+    }
+    await load(scanned);
+  };
+
+  const labelOf = (id: string) => items.find((item) => item.id === id)?.label ?? id.replace(/^[a-z]+:/, "");
+  const sections = SECTIONS.filter((section) => !section.machine || scanned?.machine);
+  const stale = scanned !== null && (scanned.machine !== options.machine || scanned.olderThanDays !== options.olderThanDays);
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg border border-border bg-card p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <Icon name="Trash2" className="size-4 text-muted-foreground" />
+          <span className="font-medium">お掃除</span>
+          {scan ? (
+            <span className="text-xs text-muted-foreground">
+              見つかったもの {formatBytes(sumBytes(items))}・選択中 {picked.length} 項目（{pickedCount} 件）{formatBytes(pickedBytes)}
+            </span>
+          ) : null}
+          <Button size="sm" variant="ghost" className="ml-auto" disabled={busy !== null} onClick={() => void load(options)} aria-label="調べ直す">
+            <Icon name={busy === "scan" ? "Spinner" : "ArrowReloadHorizontal"} className={cn("size-3.5", busy === "scan" && "animate-spin")} />
+          </Button>
+          <Button size="sm" variant="destructive" disabled={busy !== null || picked.length === 0 || stale} onClick={() => setConfirm(true)}>
+            <Icon name="Trash2" className="size-3.5" />
+            まとめて片付ける（{formatBytes(pickedBytes)}）
+          </Button>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-md border border-border px-2.5 py-2 text-xs">
+          <span className="font-medium">範囲</span>
+          <label className="flex items-center gap-1.5 text-muted-foreground">
+            <Checkbox checked disabled aria-label="このプロジェクト" />
+            このプロジェクト（.takt・clone・takt/* ブランチ）
+          </label>
+          <label className="flex items-center gap-1.5">
+            <Checkbox checked={options.machine} disabled={busy === "run"} onCheckedChange={(value) => setOptions({ ...options, machine: value === true })} />
+            このマシンの TAKT 共通のもの（一時フォルダ・古い SDK）
+          </label>
+          <label className="flex items-center gap-1.5">
+            最後の更新が
+            <input
+              className="w-14 rounded border border-border bg-background px-1 py-0.5 text-right"
+              value={daysText}
+              inputMode="numeric"
+              aria-label="何日より前"
+              disabled={busy === "run"}
+              onChange={(event) => {
+                const text = event.target.value.replace(/[^0-9]/g, "").slice(0, 4);
+                setDaysText(text);
+                setOptions({ ...options, olderThanDays: text === "" ? 0 : Number(text) });
+              }}
+            />
+            日より前のもの（空欄・0 ですべて）
+          </label>
+        </div>
+
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          TAKT 自身が作ったものだけが対象です（TAKT の実行の記録・タスクの記録・作業用 clone・TAKT が名前を付けたブランチ、TAKT のコードが作る一時フォルダ、TAKT が入れた SDK）。エージェントや人が置いたファイルは、.takt や一時フォルダの中にあっても対象にしません。待機中・実行中のタスクのもの、未完了の goal のブランチ、使用中のもの、1 時間以内に書き込まれたものも残します。チェックは Shift を押しながらクリックすると、その間の行をまとめて切り替えられます。失敗したタスクの記録は「タスク」タブの「片付け」で消せます。
+        </p>
+
+        {confirm ? (
+          <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs">
+            <Icon name="AlertTriangle" className="size-3.5 text-destructive" />
+            <span className="flex-1 text-destructive">
+              選んだ {picked.length} 項目（{pickedCount} 件・約 {formatBytes(pickedBytes)}）を削除します。元に戻せません。直前に同じ範囲でもう一度調べて、使用中になったものは残します。
+            </span>
+            <Button size="sm" variant="destructive" disabled={busy !== null} onClick={() => void sweep()}>
+              {busy === "run" ? <Icon name="Spinner" className="size-3.5 animate-spin" /> : null}
+              片付ける
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy === "run"} onClick={() => setConfirm(false)}>
+              やめる
+            </Button>
+          </div>
+        ) : null}
+        {result ? (
+          <div className="mt-2 space-y-1 text-xs">
+            <p className="text-primary">
+              {result.run.removed.length} 項目を片付けました（約 {formatBytes(result.freed)} 空きました）。
+            </p>
+            {result.run.skipped.length > 0 ? (
+              <p className="text-muted-foreground">残したもの: {result.run.skipped.map((entry) => `${labelOf(entry.id)}（${entry.reason}）`).join("、")}</p>
+            ) : null}
+            {result.run.errors.map((entry) => (
+              <ErrorLine key={entry.id} error={`${labelOf(entry.id)}: ${entry.error}`} />
+            ))}
+          </div>
+        ) : null}
+        <ErrorLine error={error} />
+        {scan && scan.warnings.length > 0 ? (
+          <ul className="mt-2 space-y-0.5 text-xs text-amber-700 dark:text-amber-400">
+            {scan.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+
+      {scan === null || (busy === "scan" && stale) ? (
+        <EmptyState>{busy === "scan" ? "調べています…（10 秒ほどかかることがあります）" : "まだ調べていません。"}</EmptyState>
+      ) : items.length === 0 ? (
+        <EmptyState>この範囲には片付けるものはありませんでした。</EmptyState>
+      ) : (
+        sections.map((section) => {
+          const rows = items.filter((item) => item.category === section.category);
+          if (rows.length === 0) return null;
+          const free = rows.filter(selectable);
+          const allOn = free.length > 0 && free.every((item) => chosen.has(item.id));
+          const expanded = open.has(section.category) || rows.length <= COLLAPSED;
+          const shown = expanded ? rows : rows.slice(0, COLLAPSED);
+          return (
+            <section key={section.category} className="rounded-lg border border-border">
+              <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                <Checkbox checked={allOn} disabled={free.length === 0 || busy === "run"} onCheckedChange={(value) => toggle(free.map((item) => item.id), value === true)} aria-label={`${section.title}をすべて選ぶ`} />
+                <span className="text-sm font-medium">{section.title}</span>
+                {section.machine ? <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">このマシンの TAKT 共通</span> : null}
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {rows.length} 項目・{formatBytes(sumBytes(rows))}
+                </span>
+              </div>
+              <p className="px-3 pt-2 text-[11px] text-muted-foreground">{section.description}</p>
+              <ul className="divide-y divide-border">
+                {shown.map((item) => (
+                  <li key={item.id} className="flex items-start gap-2 px-3 py-1.5 text-xs">
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={chosen.has(item.id) && selectable(item)}
+                      disabled={!selectable(item) || busy === "run"}
+                      onClick={(event) => {
+                        shift.current = event.shiftKey;
+                      }}
+                      onCheckedChange={(value) => clickRow(rows, item, value === true)}
+                      aria-label={item.label}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono" title={item.where}>
+                        {item.label}
+                        {item.count > 1 ? <span className="ml-1 font-sans text-muted-foreground">（{item.count} 件）</span> : null}
+                      </div>
+                      {item.note ? <div className="text-muted-foreground">{item.note}</div> : null}
+                      {item.blocked ? <div className="text-amber-700 dark:text-amber-400">消せません: {item.blocked}</div> : null}
+                    </div>
+                    {item.touchedAt ? <span className="shrink-0 text-muted-foreground" title="最後の更新">{ago(new Date(item.touchedAt).toISOString())}</span> : null}
+                    <span className="w-16 shrink-0 text-right tabular-nums text-muted-foreground">{formatBytes(item.bytes)}</span>
+                  </li>
+                ))}
+              </ul>
+              {rows.length > COLLAPSED ? (
+                <button
+                  type="button"
+                  className="w-full border-t border-border px-3 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => {
+                    const next = new Set(open);
+                    if (next.has(section.category)) next.delete(section.category);
+                    else next.add(section.category);
+                    setOpen(next);
+                  }}
+                >
+                  {expanded ? "たたむ" : `ほか ${rows.length - COLLAPSED} 項目を表示`}
+                </button>
+              ) : null}
+            </section>
+          );
+        })
+      )}
+    </div>
+  );
+}

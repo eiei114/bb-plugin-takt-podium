@@ -1,0 +1,39 @@
+TAKT Podium is an unofficial bb plugin for [TAKT](https://github.com/nrslib/takt),
+the CLI that runs AI coding agents through YAML-defined workflows. See TAKT's
+tasks, runs and manager goals in bb, and act on them without the TUI. It is
+not made or endorsed by the TAKT authors.
+
+## What you get
+
+- A **TAKT Podium** page in the left sidebar:
+  - **Inbox**: what TAKT is waiting on you for, across projects — goal
+    proposals, questions and notices — answered in place.
+  - **Tasks**: every task by status, each run's steps, reports and logs, the
+    failure reason, and actions — enqueue, tell a running task, diff, merge,
+    delete the branch, and requeue or retry. Images and videos can be
+    attached to instructions.
+  - The `takt run` / `takt watch` runner: start, stop, and the latest output.
+  - **Manager** and **Director**: goals with their state, proposals to
+    approve or reject, pending questions, and chats with TAKT's director and
+    managers as ordinary bb threads.
+  - **Workflows**: the workflows TAKT can run in the project.
+  - **Cleanup**: old run logs, finished clones, merged TAKT branches and
+    TAKT's temp files, listed with sizes and removed on request. Only what
+    TAKT itself made is offered.
+  - **Settings**: TAKT's `runtime.yaml` (global or project) as a form, saved
+    only after TAKT's own schema accepts it, with a backup of the previous
+    file.
+- Live updates while TAKT works: the page refetches when `.takt` changes.
+
+## Requirements
+
+- `takt` and `takt-mcp` (TAKT 0.78 or later) on the PATH of the machine that
+  owns the project.
+- Optional: `gh` for pull request actions.
+
+## How it works
+
+Everything runs on the machine that owns the project's checkout. The plugin
+talks to `takt-mcp` for task, run, workflow and goal state, and runs the
+`takt` CLI for runs and branch actions. The plugin itself sends nothing to
+outside services; the agents TAKT runs use the providers you configured.

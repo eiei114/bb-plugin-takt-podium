@@ -1,0 +1,4 @@
+#!/usr/bin/env node
+// TAKT director conversation as a bb chat agent; see takt-conversation-acp-bb.mjs.
+import { run } from "./takt-conversation-acp-bb.mjs";
+await run("director");

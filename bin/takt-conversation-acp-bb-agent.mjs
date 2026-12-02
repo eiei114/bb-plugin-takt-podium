@@ -1,0 +1,1358 @@
+// TAKT's director and manager conversations as bb chat agents (ACP).
+//
+// The TAKT daemon owns these conversations; `takt director` / `takt manager`
+// are TUIs attached to them over daemon IPC. This agent attaches the same way
+// (ConversationIpcClient from the installed TAKT), so a bb thread, the TUI and
+// Slack all see one conversation:
+//
+//   director  assignment { kind: "daemon" }
+//   manager   assignment { kind: "repository", repositoryDirectory: <thread cwd> }
+//
+// A prompt becomes a `message` command; the turn ends with its result. The
+// goal proposal is offered as a bb form (register / dismiss), and questions
+// routed to a person as answer forms, both sent back as the TUI sends them
+// (approve_summary / dismiss_summary / answer_question). Cancel sends
+// abort_turn. Nothing else in TAKT is changed.
+//
+// TAKT internals (module paths under dist/): the director is experimental and
+// its protocol may change. `--self-check` reports whether everything loads.
+import { execFile, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const warn = (message) => process.stderr.write(`takt-conversation-acp-bb: ${message}\n`);
+const errorMessage = (error) => (error instanceof Error ? error.message : String(error));
+const READ_WAIT_MS = 10_000;
+const REFRESH_MS = 1_000;
+
+const MODULES = {
+  ipc: "features/manager/conversationIpcClient.js",
+  summary: "features/manager/summaryDisplay.js",
+  config: "infra/config/index.js",
+  paths: "infra/config/paths.js",
+  endpoint: "infra/daemon/ipcEndpoint.js",
+  assistant: "features/interactive/assistantConfig.js",
+  providers: "infra/providers/index.js",
+  startup: "features/manager/startupResolution.js",
+  managers: "features/director/managers.js",
+  registry: "infra/config/global/projectRegistry.js",
+  managedDefinitions: "infra/managed-providers/definitions.js",
+  managedLoader: "infra/managed-providers/loader.js",
+  i18n: "shared/i18n/index.js",
+};
+
+async function loadInternals(taktRoot) {
+  const dist = join(taktRoot, "dist");
+  const errors = [];
+  const modules = {};
+  for (const [key, path] of Object.entries(MODULES)) {
+    try {
+      modules[key] = await import(pathToFileURL(join(dist, path)).href);
+    } catch (error) {
+      errors.push(`${path}: ${errorMessage(error)}`);
+    }
+  }
+  let sdk = null;
+  try {
+    sdk = await import(pathToFileURL(join(taktRoot, "node_modules", "@agentclientprotocol", "sdk", "dist", "acp.js")).href);
+  } catch (error) {
+    errors.push(`@agentclientprotocol/sdk: ${errorMessage(error)}`);
+  }
+  const ok = Boolean(modules.ipc?.ConversationIpcClient && modules.paths?.getGlobalConfigDir && modules.endpoint?.resolveDaemonConfigDirectory && sdk);
+  return { modules, sdk, ok, errors };
+}
+
+export async function selfCheck({ taktRoot, mode }) {
+  const { ok, errors } = await loadInternals(taktRoot);
+  let version = null;
+  try {
+    version = JSON.parse((await import("node:fs")).readFileSync(join(taktRoot, "package.json"), "utf8")).version ?? null;
+  } catch {
+    // Unknown version.
+  }
+  return { ok, mode, taktRoot, taktVersion: version, errors };
+}
+
+// --- provider choice ----------------------------------------------------------------
+// TAKT runs the director only on providers that can restrict it to its MCP
+// tools (Claude, OpenCode), and the manager only on providers with structured
+// output and stdio MCP (Claude, Codex, OpenCode). Both default to the
+// conversation-mode (assistant) provider of runtime.yaml; the chat can override
+// it per attachment, as `takt manager --provider` does, without editing files.
+const PROVIDER_CHOICES = { director: ["claude", "opencode"], manager: ["claude", "codex", "opencode"] };
+const DEFAULT_CHOICE = "default";
+const settingsFile = () => join(process.env.BB_PLUGIN_TAKT_HOME || join(homedir(), ".bb-plugin-takt"), "conversation-agents.json");
+
+function readSettings() {
+  try {
+    return JSON.parse(readFileSync(settingsFile(), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function writeSettings(settings) {
+  try {
+    const file = settingsFile();
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify(settings, null, 1));
+    renameSync(`${file}.tmp`, file);
+  } catch (error) {
+    warn(`could not save settings: ${errorMessage(error)}`);
+  }
+}
+
+// --- text helpers ---------------------------------------------------------------------
+
+const TEXT = {
+  ja: {
+    director: "TAKT Director",
+    manager: "TAKT Manager",
+    connected: (name) => `${name} に接続しました。会話は TAKT の daemon が保持しているため、ターミナルの TUI や Slack と同じ会話です。`,
+    recent: "これまでの会話（最近のもの）",
+    you: "あなた",
+    pendingProposal: "確認待ちの登録案があります。/proposal で確認できます。",
+    pendingQuestions: (n) => `あなた宛ての質問が ${n} 件あります。/questions で回答できます。`,
+    queued: (n) => `前の発言の処理を待っています（${n} 件目）。`,
+    proposalTitle: "ゴールの登録案",
+    register: "登録する",
+    dismiss: "登録案を取り下げる",
+    later: "あとで決める",
+    proposalHint: "登録すると、担当のマネージャーにゴールが登録されます。",
+    noProposal: "確認待ちの登録案はありません。",
+    noQuestions: "あなた宛ての未回答の質問はありません。",
+    question: (kind) => `あなた宛ての質問（${kind}）`,
+    answer: "回答",
+    done: "完了した",
+    unable: "できなかった",
+    approvalElsewhere: "承認の質問は TUI（Ctrl+R）で回答してください。",
+    skip: "回答せずに閉じました。/questions でもう一度表示できます。",
+    registered: (objective, id) => `ゴールを登録しました: ${objective}（${id}）`,
+    disconnected: "daemon との接続が切れました。もう一度送ると再接続します。",
+    cannotOpen: (n) => `${n} の会話を開けませんでした。`,
+    stopped: "止めました。",
+    nothingRunning: "実行中のターンはありません。",
+    status: (s) => `接続: ${s.connection} / 実行中: ${s.running ? "はい" : "いいえ"} / 待ち: ${s.queued} 件 / 登録案: ${s.pending ? "あり" : "なし"} / あなた宛ての質問: ${s.questions} 件`,
+    whileAway: "このスレッドの外で届いたメッセージ",
+    other: "（ほかの画面から）",
+    formsUnavailable: "この画面ではフォームを表示できないため、ターミナルの TUI か Slack で確認してください。",
+    providerLabel: "プロバイダ",
+    providerDefault: (p) => `既定（runtime.yaml の対話用設定: ${p ?? "未設定"}）`,
+    providerUnsupported: (mode, provider, choices) =>
+      `${mode === "director" ? "ディレクター" : "マネージャー"}は ${provider} では動きません（TAKT の制約: ${mode === "director" ? "ツールを MCP だけに制限できるプロバイダが必要" : "構造化出力と stdio MCP に対応したプロバイダが必要"}）。上の「プロバイダ」で ${choices.join(" / ")} を選んでください。`,
+    providerNow: (p) => `プロバイダ: ${p}`,
+    providerNotReady: "（このままでは動きません。メッセージを送ると、プロバイダの選択・インストール・モデルの指定のうち必要なものをその場で案内します）",
+    pickProvider: "使うプロバイダを選んでください",
+    pickProviderBody: (mode, provider) =>
+      `${mode === "director" ? "ディレクター" : "マネージャー"}は ${provider ?? "未設定のプロバイダ"} では動きません（TAKT の制約: ${mode === "director" ? "ツールを MCP だけに制限できるプロバイダが必要" : "構造化出力と stdio MCP に対応したプロバイダが必要"}）。どれを使いますか？ 未導入のものは、選ぶと TAKT の管理 SDK をインストールしてから送ります。プロバイダ側のログイン（claude / codex / opencode）は別途必要です。`,
+    choiceReady: (p) => `${p}（導入済み）`,
+    choiceMissing: (p, size) => `${p}（未導入 — インストールする${size ? `・約 ${size} MB` : ""}）`,
+    optionMissing: (p) => `${p}（未導入）`,
+    installTitle: (p) => `${p} の SDK が入っていません`,
+    installBody: (p, managed, size) =>
+      `TAKT は ${p} を、TAKT が管理する SDK（${managed}）で動かします。いま入っていないので、このままでは送れません。\n\ntakt install ${managed} を実行してインストールしますか？${size ? `（約 ${size} MB をダウンロード）` : ""}\n\nプロバイダ側のログイン（claude / codex / opencode）は別途必要です。`,
+    installYes: (size) => `インストールする${size ? `（約 ${size} MB）` : ""}`,
+    installNo: "やめる",
+    installSkipped: (p, managed) => `送りませんでした。${p} を使うには SDK のインストールが必要です（takt install ${managed}、または TAKT ページの 設定 → 更新 → 管理 SDK）。`,
+    installing: (managed) => `takt install ${managed}`,
+    installed: (p) => `${p} の SDK を入れました。`,
+    installFailed: (managed, code) => `takt install ${managed} が失敗しました（終了コード ${code}）。出力を確認してください。`,
+    switchedProvider: (p) => `プロバイダを ${p} に切り替えました。`,
+    goalRequestFallback: "現在の会話から、ゴール登録用の要約を作成してください。目的、範囲外、受け入れ条件、作業の制約を含む構造化応答の summary を返してください。材料が不足して要約できない場合は、理由を message で説明し、summary は null にしてください。",
+    modelTitle: (p) => `${p} のモデルを入力してください`,
+    modelBody: (p, list, more) =>
+      `TAKT の ${p} は、モデルを provider/model 形式で指定する必要があります（例: opencode/big-pickle）。${list.length > 0 ? `\n\n使えるモデルの例:\n${list.map((entry) => `- ${entry}`).join("\n")}${more > 0 ? `\n- ほか ${more} 件（ターミナルで opencode models）` : ""}` : ""}\n\nあとから /model で変えられます。`,
+    modelNow: (p, model) => `${p} のモデル: ${model ?? "既定"}`,
+    modelSet: (p, model) => (model ? `${p} のモデルを ${model} にしました。` : `${p} のモデルを既定に戻しました。`),
+    modelBad: (p) => `${p} のモデルは provider/model 形式で指定してください（例: opencode/big-pickle）。`,
+    modelNeeded: (p) => `${p} はモデルの指定が必要なため、送りませんでした。/model provider/model で指定してください。`,
+    modelKept: (p, model) => `${p} のモデルは変えませんでした（${model ?? "未設定"}）。`,
+    modelDefaultOnly: "既定のプロバイダ（runtime.yaml の対話用設定）を使っているときは、モデルも runtime.yaml の設定に従います。上の「プロバイダ」で選ぶと、そのプロバイダのモデルを変えられます。",
+    managerNow: (label) => `マネージャー: ${label}`,
+    settleNote: "進み具合は、スレッド一覧のこの行と TAKT ページの「全体」タブに出ます（作業中・あなた待ち・失敗）。ゴールの完了や PR のマージで用が済んだら、このスレッドは自動で片付きます。あなたの判断が必要になったら、また表示されます（残すときは /keep）。",
+    defaultTitle: (label, director) => (director ? "TAKT ディレクター" : `${label} · マネージャー`),
+    kept: "このスレッドは自動で片付けません。",
+    managerLabel: "マネージャー",
+    thisRepository: (name) => `${name}（このリポジトリ・新規）`,
+    noManagerChoice: "マネージャーなし",
+    workspaceShort: (name, count) => `${name}（ワークスペース・${count}）`,
+    pickManager: "話すマネージャーを選んでください",
+    pickManagerBody: "TAKT のマネージャーはリポジトリごと、またはワークスペース（複数のリポジトリ）ごとにいます。このスレッドの場所に関係なく、どのマネージャーとも話せます。",
+    noManagers: "まだマネージャーがいません。Git リポジトリでこのチャットを開くと、そのリポジトリのマネージャーになります。リポジトリを増やしたいときは、マネージャーに「このリポジトリも担当して」と頼むとワークスペースになります。",
+    managerList: (lines) => `マネージャー一覧（/manager 番号 で切り替え）:\n${lines}`,
+    switched: (label) => `${label} と話します。`,
+    workspace: (name, count) => `ワークスペース「${name}」（${count} リポジトリ）`,
+    commands: {
+      manager: "話しているマネージャーを表示・切り替える（リポジトリ・ワークスペース）",
+      keep: "このスレッドを自動でアーカイブしない",
+      "make-goal": "ここまでの会話からゴールの登録案を作る・作り直す",
+      model: "プロバイダのモデルを表示・変更する（/model provider/model、/model default で既定に戻す）",
+      proposal: "確認待ちのゴールの登録案を確認し、登録するか取り下げる",
+      questions: "あなた宛ての未回答の質問に回答する",
+      status: "接続・実行中のターン・待ち件数・登録案・質問の状態を表示",
+      stop: "実行中のターンを停止",
+    },
+  },
+  en: {
+    director: "TAKT Director",
+    manager: "TAKT Manager",
+    connected: (name) => `Connected to ${name}. The TAKT daemon owns this conversation, shared with the TUI and Slack.`,
+    recent: "Earlier in this conversation",
+    you: "You",
+    pendingProposal: "A goal proposal is waiting. Use /proposal to review it.",
+    pendingQuestions: (n) => `${n} question(s) are waiting for you. Use /questions to answer.`,
+    queued: (n) => `Waiting for earlier messages (position ${n}).`,
+    proposalTitle: "Goal proposal",
+    register: "Register goal",
+    dismiss: "Dismiss proposal",
+    later: "Decide later",
+    proposalHint: "Registering adds the goal to its manager.",
+    noProposal: "No goal proposal is waiting.",
+    noQuestions: "No questions are waiting for you.",
+    question: (kind) => `Question for you (${kind})`,
+    answer: "Answer",
+    done: "Done",
+    unable: "Unable",
+    approvalElsewhere: "Answer approval questions in the TUI (Ctrl+R).",
+    skip: "Closed without answering. /questions shows it again.",
+    registered: (objective, id) => `Goal registered: ${objective} (${id})`,
+    disconnected: "Disconnected from the daemon. Send again to reconnect.",
+    cannotOpen: (n) => `Could not open the ${n} conversation.`,
+    stopped: "Stopped.",
+    nothingRunning: "Nothing is running.",
+    status: (s) => `connection: ${s.connection} / running: ${s.running ? "yes" : "no"} / queued: ${s.queued} / proposal: ${s.pending ? "yes" : "no"} / questions: ${s.questions}`,
+    whileAway: "Received outside this thread",
+    other: "(from another client)",
+    formsUnavailable: "This client cannot show forms; use the TUI or Slack.",
+    providerLabel: "Provider",
+    providerDefault: (p) => `Default (runtime.yaml assistant: ${p ?? "not set"})`,
+    providerUnsupported: (mode, provider, choices) =>
+      `The ${mode} cannot run on ${provider} (a TAKT requirement). Choose ${choices.join(" / ")} under Provider.`,
+    providerNow: (p) => `provider: ${p}`,
+    providerNotReady: " (cannot run as is; sending a message walks you through choosing a provider, installing it, or setting its model)",
+    pickProvider: "Choose a provider",
+    pickProviderBody: (mode, provider) =>
+      `The ${mode} cannot run on ${provider ?? "an unset provider"} (a TAKT requirement). Which one should it use? Choosing one that is not installed installs TAKT's managed SDK first. Signing in to the provider (claude / codex / opencode) is separate.`,
+    choiceReady: (p) => `${p} (installed)`,
+    choiceMissing: (p, size) => `${p} (not installed — install${size ? `, about ${size} MB` : ""})`,
+    optionMissing: (p) => `${p} (not installed)`,
+    installTitle: (p) => `The ${p} SDK is not installed`,
+    installBody: (p, managed, size) =>
+      `TAKT runs ${p} with its managed SDK (${managed}), which is not installed, so the message cannot be sent yet.\n\nRun takt install ${managed} now?${size ? ` (about ${size} MB)` : ""}\n\nSigning in to the provider (claude / codex / opencode) is separate.`,
+    installYes: (size) => `Install${size ? ` (about ${size} MB)` : ""}`,
+    installNo: "Cancel",
+    installSkipped: (p, managed) => `Not sent. ${p} needs its SDK (takt install ${managed}, or the TAKT page: Settings → Update → Managed SDKs).`,
+    installing: (managed) => `takt install ${managed}`,
+    installed: (p) => `Installed the ${p} SDK.`,
+    installFailed: (managed, code) => `takt install ${managed} failed (exit code ${code}); see its output.`,
+    switchedProvider: (p) => `Switched the provider to ${p}.`,
+    goalRequestFallback: "Summarize the current conversation for goal registration. Return the objective, out-of-scope items, acceptance criteria, and work constraints in the structured response's summary. If there is insufficient material to summarize, explain why in message and return summary: null.",
+    modelTitle: (p) => `Enter the ${p} model`,
+    modelBody: (p, list, more) =>
+      `TAKT's ${p} needs a model as provider/model (e.g. opencode/big-pickle).${list.length > 0 ? `\n\nAvailable, for example:\n${list.map((entry) => `- ${entry}`).join("\n")}${more > 0 ? `\n- and ${more} more (opencode models in a terminal)` : ""}` : ""}\n\nChange it later with /model.`,
+    modelNow: (p, model) => `${p} model: ${model ?? "default"}`,
+    modelSet: (p, model) => (model ? `The ${p} model is now ${model}.` : `The ${p} model is back to its default.`),
+    modelBad: (p) => `Give the ${p} model as provider/model (e.g. opencode/big-pickle).`,
+    modelNeeded: (p) => `Not sent: ${p} needs a model. Set one with /model provider/model.`,
+    modelKept: (p, model) => `The ${p} model is unchanged (${model ?? "not set"}).`,
+    modelDefaultOnly: "With the default provider (runtime.yaml assistant), the model also comes from runtime.yaml. Choose a provider above to change its model.",
+    managerNow: (label) => `Manager: ${label}`,
+    settleNote: "Progress shows on this thread's row and in the TAKT page's 全体 tab (working, waiting for you, failed). Once its work is done (goal completed, PR merged) the thread settles away by itself, and comes back when you are needed (/keep to keep it).",
+    defaultTitle: (label, director) => (director ? "TAKT Director" : `${label} · manager`),
+    kept: "This thread will not settle away by itself.",
+    managerLabel: "Manager",
+    thisRepository: (name) => `${name} (this repository, new)`,
+    noManagerChoice: "No manager",
+    workspaceShort: (name, count) => `${name} (workspace, ${count})`,
+    pickManager: "Choose the manager to talk to",
+    pickManagerBody: "TAKT has a manager per repository or per workspace (several repositories). You can talk to any of them, wherever this thread is.",
+    noManagers: "No managers yet. Open this chat in a Git repository to start that repository's manager; ask a manager to take another repository to make it a workspace.",
+    managerList: (lines) => `Managers (switch with /manager <number>):\n${lines}`,
+    switched: (label) => `Talking to ${label}.`,
+    workspace: (name, count) => `workspace "${name}" (${count} repositories)`,
+    commands: {
+      manager: "Show or switch the manager (repository or workspace)",
+      keep: "Do not archive this thread automatically",
+      "make-goal": "Create or regenerate a goal proposal from this conversation",
+      model: "Show or change the provider's model (/model provider/model; /model default to reset)",
+      proposal: "Review the waiting goal proposal and register or dismiss it",
+      questions: "Answer questions waiting for you",
+      status: "Connection, running turn, queue, proposal and questions",
+      stop: "Stop the running turn",
+    },
+  },
+};
+
+/** bb prepends a <system_instructions> block; the person's words are the rest. */
+function promptText(blocks) {
+  const texts = (blocks ?? []).filter((block) => block?.type === "text" && typeof block.text === "string").map((block) => block.text);
+  const words = texts.filter((text) => !text.trimStart().startsWith("<system_instructions>"));
+  return (words.length > 0 ? words : texts.slice(-1)).join("\n").trim();
+}
+
+/** "takt_list_goals {cwd: …}" style title from a tool entry. */
+function toolTitle(entry) {
+  const tool = String(entry.tool ?? "tool").replace(/^mcp__[^_]+(?:_[^_]+)*?__/u, "");
+  let input = "";
+  try {
+    input = typeof entry.input === "string" ? entry.input : JSON.stringify(entry.input ?? {});
+  } catch {
+    input = "";
+  }
+  return oneLine(input && input !== "{}" ? `${tool} ${input}` : tool, 140);
+}
+
+function oneLine(text, limit = 120) {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
+}
+
+// --- the agent --------------------------------------------------------------------------
+
+export async function startConversationAgent({ mode, taktRoot, protocolOutput, trace }) {
+  const internals = await loadInternals(taktRoot);
+  if (!internals.ok) throw new Error(`TAKT conversation modules did not load: ${internals.errors.join("; ")}`);
+  const { modules, sdk } = internals;
+  const { agent, methods, ndJsonStream, CreateElicitationResponse } = sdk;
+  const { ConversationIpcClient } = modules.ipc;
+
+  let language = "en";
+  try {
+    const directory = await modules.endpoint.resolveDaemonConfigDirectory(modules.paths.getGlobalConfigDir());
+    language = modules.config?.resolveConfigValue?.(directory, "language") === "ja" ? "ja" : "en";
+  } catch {
+    // English labels.
+  }
+  const t = TEXT[language];
+  const name = mode === "director" ? t.director : t.manager;
+
+  let configDirectory = null;
+  try {
+    configDirectory = await modules.endpoint.resolveDaemonConfigDirectory(modules.paths.getGlobalConfigDir());
+  } catch {
+    // Resolved again by TAKT on connect.
+  }
+
+  /** The provider TAKT would use without an override (director: global; manager: the repository). */
+  function assistantProvider(session) {
+    try {
+      const base = mode === "director" ? configDirectory : session.cwd;
+      return modules.assistant?.resolveAssistantProviderModel?.(base)?.provider ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function effectiveProvider(session) {
+    return session.provider === DEFAULT_CHOICE ? assistantProvider(session) : session.provider;
+  }
+  function compatible(provider) {
+    if (!provider) return false;
+    try {
+      const instance = modules.providers.getProvider(provider);
+      return mode === "director"
+        ? instance.supportsStrictToolAllowlist === true && instance.supportedMcpTransports?.has("http") === true
+        : instance.supportsStructuredOutput === true && instance.supportedMcpTransports?.has("stdio") === true;
+    } catch {
+      return false;
+    }
+  }
+  function overridesOf(session) {
+    if (session.provider === DEFAULT_CHOICE) return undefined;
+    const model = modelOf(session.provider);
+    return model ? { provider: session.provider, model } : { provider: session.provider };
+  }
+  // Overriding the provider drops runtime.yaml's model, and TAKT's OpenCode
+  // provider needs one ("provider/model"); the others use their own default.
+  const MODEL_REQUIRED = new Set(["opencode"]);
+  function modelOf(provider) {
+    const value = readSettings()[mode]?.models?.[provider];
+    return typeof value === "string" && value !== "" ? value : null;
+  }
+  function saveModel(provider, model) {
+    const settings = readSettings();
+    const models = { ...(settings[mode]?.models ?? {}) };
+    if (model) models[provider] = model;
+    else delete models[provider];
+    settings[mode] = { ...settings[mode], models };
+    writeSettings(settings);
+  }
+  // --- the manager picker (bb shows the "mode" category as a selector under the composer) ---
+  const keyOf = (identity) => (identity.kind === "workspace" ? `ws:${identity.workspaceId}` : `repo:${identity.repositoryDirectory}`);
+  const baseName = (directory) => directory.split("/").filter(Boolean).at(-1) ?? directory;
+  /** Every manager TAKT knows, plus this checkout's repository when it has no manager yet. */
+  async function refreshChoices(session) {
+    if (mode !== "manager") return;
+    const choices = (await knownManagers()).map((assignment) => ({
+      value: keyOf(identityOf(assignment)),
+      name: assignment.kind === "workspace" ? t.workspaceShort(assignment.name ?? assignment.workspaceId, assignment.repositoryDirectories?.length ?? 0) : baseName(assignment.repositoryDirectory),
+      description: (assignment.repositoryDirectories ?? [assignment.repositoryDirectory]).join(", "),
+      // The thread title uses the bare name (the TAKT page names threads the same way).
+      short: assignment.kind === "workspace" ? (assignment.name ?? assignment.workspaceId) : baseName(assignment.repositoryDirectory),
+      identity: identityOf(assignment),
+    }));
+    session.cwdKey = null;
+    if (session.cwd && modules.startup?.resolveManagerStartup) {
+      try {
+        const resolution = await modules.startup.resolveManagerStartup(session.cwd, modules.paths.getGlobalConfigDir());
+        if (resolution.kind !== "selection") {
+          const key = keyOf(identityOf(resolution.context.assignment));
+          session.cwdKey = key;
+          if (!choices.some((choice) => choice.value === key)) {
+            const short = baseName(resolution.context.assignment.repositoryDirectory ?? session.cwd);
+            choices.unshift({ value: "cwd", name: t.thisRepository(short), description: session.cwd, short, identity: null });
+          }
+        }
+      } catch {
+        // Not a repository: no default.
+      }
+    }
+    session.choices = choices;
+  }
+  function currentManagerKey(session) {
+    if (session.assignment) return keyOf(session.assignment);
+    if (session.cwdKey && session.choices?.some((choice) => choice.value === session.cwdKey)) return session.cwdKey;
+    return session.choices?.some((choice) => choice.value === "cwd") ? "cwd" : "none";
+  }
+  function managerOption(session) {
+    const choices = session.choices ?? [];
+    const current = currentManagerKey(session);
+    const options = choices.map(({ value, name, description }) => ({ value, name, description }));
+    if (current === "none" || options.length === 0) options.unshift({ value: "none", name: t.noManagerChoice, description: t.pickManagerBody });
+    return { id: "manager", name: t.managerLabel, description: t.pickManagerBody, category: "mode", type: "select", currentValue: current, options };
+  }
+  /**
+   * bb ignores ACP title updates, but runs each agent with its thread's id and
+   * CLI: rename the thread so its title follows the manager. Only titles that
+   * still read "TAKT Manager…" are renamed (a title the person chose stays).
+   */
+  function renameThread(title) {
+    const cli = process.env.BB_CLI;
+    const threadId = process.env.BB_THREAD_ID;
+    if (!cli || !threadId) return;
+    execFile(cli, ["thread", "show", threadId, "--json"], { timeout: 15_000 }, (error, stdout) => {
+      if (error) return;
+      let current = "";
+      try {
+        const parsed = JSON.parse(stdout);
+        current = String(parsed.title ?? parsed.thread?.title ?? "");
+      } catch {
+        return;
+      }
+      if (current !== "" && !current.startsWith("TAKT Manager")) return;
+      if (current === title) return;
+      execFile(cli, ["thread", "update", threadId, "--title", title], { timeout: 15_000 }, () => undefined);
+    });
+  }
+
+  // --- the bb thread: what it talks to, its name ----------------------------------------
+  // The thread's TAKT conversation is written to <home>/chat-threads/<thread>.json:
+  // the plugin server reads it to show the work state on the thread's row and
+  // to settle (archive) the thread when the work is done — not this process,
+  // which only lives while bb keeps the thread open.
+  const threadId = process.env.BB_THREAD_ID ?? null;
+  const threadFile = () => join(settingsFile().replace(/conversation-agents\.json$/u, ""), "chat-threads", `${threadId}.json`);
+  let threadState = null;
+  function readThreadState() {
+    if (threadState) return threadState;
+    try {
+      threadState = JSON.parse(readFileSync(threadFile(), "utf8"));
+    } catch {
+      threadState = {};
+    }
+    return threadState;
+  }
+  function writeThreadState(patch) {
+    if (!threadId) return;
+    const next = { ...readThreadState(), ...patch, threadId, mode, updatedAt: new Date().toISOString() };
+    threadState = next;
+    try {
+      mkdirSync(join(threadFile(), ".."), { recursive: true });
+      writeFileSync(`${threadFile()}.tmp`, `${JSON.stringify(next, null, 1)}\n`);
+      renameSync(`${threadFile()}.tmp`, threadFile());
+    } catch (error) {
+      warn(`thread state: ${errorMessage(error)}`);
+    }
+  }
+  function recordConversation(session) {
+    const snapshot = session.conversation?.getSnapshot();
+    const label = mode === "director" ? null : (session.choices?.find((choice) => choice.value === currentManagerKey(session))?.short ?? null);
+    writeThreadState({
+      conversationId: snapshot?.state?.conversationId ?? readThreadState().conversationId ?? null,
+      managerKey: mode === "manager" && session.assignment ? keyOf(session.assignment) : null,
+      label,
+    });
+  }
+
+  function runCli(args, timeout = 30_000) {
+    return new Promise((resolve) => {
+      if (!process.env.BB_CLI) return resolve(null);
+      execFile(process.env.BB_CLI, args, { timeout, maxBuffer: 1 << 20 }, (error, stdout) => resolve(error ? null : String(stdout)));
+    });
+  }
+  async function threadTitle() {
+    if (!threadId) return null;
+    const out = await runCli(["thread", "show", threadId, "--json"], 15_000);
+    if (out === null) return null;
+    try {
+      const parsed = JSON.parse(out);
+      return String(parsed.thread?.title ?? parsed.title ?? "");
+    } catch {
+      return null;
+    }
+  }
+  /** Whether the title is still one this chat gave (not a name the person chose). */
+  function ownTitle(title) {
+    return title === "" || title.startsWith("TAKT ") || title === readThreadState().title || title === t.defaultTitle(readThreadState().label ?? "", mode === "director");
+  }
+  async function setTitle(title) {
+    if (!threadId) return;
+    const current = await threadTitle();
+    if (current === null || !ownTitle(current) || current === title) return;
+    await runCli(["thread", "update", threadId, "--title", title], 15_000);
+    writeThreadState({ title });
+  }
+  function renameThread(title) {
+    void setTitle(title);
+  }
+  /**
+   * Name the thread after what it is about: bb generates a title from the
+   * thread's messages, prefixed with the manager ("takt · Pi SDK 1.7.0 への追従").
+   * Once after the first request, and again when a goal is registered.
+   */
+  let naming = false;
+  async function nameThread(session, reason) {
+    // The director's one thread spans every request: it keeps its name.
+    if (!threadId || naming || mode === "director") return;
+    const state = readThreadState();
+    if (reason === "first" && state.named) return;
+    naming = true;
+    try {
+      const before = await threadTitle();
+      if (before === null || !ownTitle(before)) return;
+      if ((await runCli(["thread", "regenerate-title", threadId], 90_000)) === null) return;
+      let generated = null;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const now = await threadTitle();
+        if (now && now !== before) {
+          generated = now;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      if (!generated) return;
+      const label = mode === "director" ? t.defaultTitle("", true) : (state.label ?? readThreadState().label ?? null);
+      const topic = generated.replace(/^TAKT (Manager|Director)[:：]?\s*/u, "").trim();
+      const title = label && !topic.startsWith(label) ? `${label} · ${topic}` : topic;
+      await runCli(["thread", "update", threadId, "--title", title], 15_000);
+      writeThreadState({ title, named: true });
+    } finally {
+      naming = false;
+    }
+  }
+
+  /** After a request: the first time, say how the thread shows progress and settles; name it. */
+  async function afterRequest(session) {
+    if (!threadId) return;
+    if (!readThreadState().noted) {
+      await say(session.id, `\n_${t.settleNote}_\n`);
+      writeThreadState({ noted: true });
+    }
+    void nameThread(session, "first");
+  }
+
+  async function announceManager(session, rename = false) {
+    await notify(session.id, { sessionUpdate: "config_option_update", configOptions: configOptions(session) });
+    const label = session.choices?.find((choice) => choice.value === currentManagerKey(session))?.short;
+    if (!label) return;
+    await notify(session.id, { sessionUpdate: "session_info_update", title: t.defaultTitle(label, mode === "director") });
+    recordConversation(session);
+    if (rename) {
+      writeThreadState({ named: false });
+      renameThread(t.defaultTitle(label, mode === "director"));
+    }
+  }
+
+  // --- provider SDKs: pick, install, switch -------------------------------------------
+  // TAKT runs a provider only with its managed SDK under ~/.takt (takt install
+  // <sdk>). When the chosen provider cannot run the role, or its SDK is
+  // missing, sending a message asks which provider to use and installs it here,
+  // showing takt install's output, then sends.
+  const sdkCache = new Map();
+  let sdkCheckedAt = 0;
+  async function installState(provider) {
+    const definitions = modules.managedDefinitions;
+    const managed = provider ? (definitions?.managedProviderFor?.(provider) ?? null) : null;
+    if (!managed || !modules.managedLoader?.inspectProviderInstallation) return { managed: null, state: "unmanaged", sizeMb: null };
+    let state = "missing";
+    try {
+      state = (await modules.managedLoader.inspectProviderInstallation(managed))?.state ?? "missing";
+    } catch {
+      state = "missing";
+    }
+    const entry = { managed, state, sizeMb: definitions.MANAGED_PROVIDER_SIZE_MB?.[managed] ?? null };
+    sdkCache.set(provider, entry);
+    return entry;
+  }
+  async function refreshSdk(force = false) {
+    if (!force && Date.now() - sdkCheckedAt < 60_000) return;
+    sdkCheckedAt = Date.now();
+    await Promise.all(PROVIDER_CHOICES[mode].map((provider) => installState(provider)));
+  }
+
+  async function useProvider(session, value) {
+    session.provider = value;
+    const settings = readSettings();
+    settings[mode] = { ...settings[mode], provider: value };
+    writeSettings(settings);
+    // Overrides travel with the attachment: reattach if attached already.
+    if (session.conversation) {
+      session.conversation.close();
+      session.conversation = null;
+      await open(session).catch((error) => warn(`reconnect failed: ${errorMessage(error)}`));
+    }
+  }
+
+  /** True when the message can go: the provider runs this role, its SDK is in place, and it has a model if it needs one. */
+  async function ensureProvider(session) {
+    if (!(await ensureSdk(session))) return false;
+    const provider = effectiveProvider(session);
+    if (session.provider === DEFAULT_CHOICE || !MODEL_REQUIRED.has(provider) || modelOf(provider)) return true;
+    return pickModel(session, provider);
+  }
+
+  async function modelList(provider) {
+    if (provider !== "opencode") return [];
+    const candidates = [join(homedir(), ".opencode", "bin", "opencode"), "opencode"];
+    for (const command of candidates) {
+      const listed = await new Promise((resolve) =>
+        execFile(command, ["models"], { timeout: 20_000, maxBuffer: 1 << 20, env: { ...process.env, NO_COLOR: "1" } }, (error, stdout) => resolve(error ? null : String(stdout))),
+      );
+      if (listed) return listed.split("\n").map((line) => line.trim()).filter((line) => /^[\w.-]+\/\S+$/.test(line));
+    }
+    return [];
+  }
+
+  /** Ask for the provider's model (a text form; examples from the provider's list). */
+  async function pickModel(session, provider, fromCommand = false) {
+    const list = await modelList(provider);
+    const shown = list.slice(0, 20);
+    const answer = await choose(session, t.modelTitle(provider), t.modelBody(provider, shown, list.length - shown.length), null);
+    if (answer === null) {
+      await say(session.id, `${fromCommand ? t.modelKept(provider, modelOf(provider)) : t.modelNeeded(provider)}\n`);
+      return false;
+    }
+    const model = answer.trim();
+    if (!/^[\w.-]+\/\S+$/.test(model)) {
+      await say(session.id, `${t.modelBad(provider)}\n`);
+      return false;
+    }
+    saveModel(provider, model);
+    await useProvider(session, session.provider);
+    await notify(session.id, { sessionUpdate: "config_option_update", configOptions: configOptions(session) });
+    await say(session.id, `${t.modelSet(provider, model)}\n\n`);
+    return true;
+  }
+
+  async function ensureSdk(session) {
+    const provider = effectiveProvider(session);
+    if (compatible(provider)) {
+      const state = await installState(provider);
+      if (state.state !== "missing") return true;
+      const yes = t.installYes(state.sizeMb);
+      const picked = await choose(session, t.installTitle(provider), t.installBody(provider, state.managed, state.sizeMb), [yes, t.installNo]);
+      if (picked !== yes) {
+        if (picked !== null) await say(session.id, `${t.installSkipped(provider, state.managed)}\n`);
+        return false;
+      }
+      return installSdk(session, provider, state.managed);
+    }
+    const choices = PROVIDER_CHOICES[mode];
+    const states = await Promise.all(choices.map((choice) => installState(choice)));
+    const labels = choices.map((choice, index) => (states[index].state === "missing" ? t.choiceMissing(choice, states[index].sizeMb) : t.choiceReady(choice)));
+    const picked = await choose(session, t.pickProvider, t.pickProviderBody(mode, provider), labels);
+    const index = picked === null ? -1 : labels.indexOf(picked);
+    if (index < 0) {
+      if (picked !== null) await say(session.id, `${t.providerUnsupported(mode, provider ?? "?", choices)}\n`);
+      return false;
+    }
+    const chosen = choices[index];
+    if (states[index].state === "missing" && !(await installSdk(session, chosen, states[index].managed))) return false;
+    await useProvider(session, chosen);
+    await notify(session.id, { sessionUpdate: "config_option_update", configOptions: configOptions(session) });
+    await say(session.id, `${t.switchedProvider(chosen)}\n\n`);
+    return true;
+  }
+
+  /** takt install <sdk> with its output in a tool call; true when it succeeded. */
+  async function installSdk(session, provider, managed) {
+    const toolCallId = `takt-install-${randomUUID()}`;
+    const command = t.installing(managed);
+    await notify(session.id, { sessionUpdate: "tool_call", toolCallId, title: command, kind: "execute", status: "in_progress", rawInput: { command } });
+    let output = "";
+    const show = () =>
+      notify(session.id, {
+        sessionUpdate: "tool_call_update",
+        toolCallId,
+        content: [{ type: "content", content: { type: "text", text: `\`\`\`\n${output.split("\n").slice(-30).join("\n").trim() || "…"}\n\`\`\`` } }],
+      });
+    const code = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [join(taktRoot, "bin", "takt"), "install", managed], {
+        // Not a directory with .takt/ (the home has ~/.takt, which TAKT would read as a project config).
+        cwd: tmpdir(),
+        env: { ...process.env, NO_UPDATE_NOTIFIER: "1", TAKT_NO_TTY: "1", NO_COLOR: "1" },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      session.installing = child;
+      let timer = null;
+      const collect = (chunk) => {
+        output += chunk.toString("utf8").replace(/\u001b\[[0-9;]*[A-Za-z]/g, "");
+        if (output.length > 20_000) output = output.slice(-20_000);
+        timer ??= setTimeout(() => {
+          timer = null;
+          void show();
+        }, 1000);
+      };
+      child.stdout.on("data", collect);
+      child.stderr.on("data", collect);
+      const limit = setTimeout(() => child.kill("SIGTERM"), 20 * 60_000);
+      child.on("error", (error) => {
+        output += `\n${errorMessage(error)}`;
+        resolve(-1);
+      });
+      child.on("close", (exit) => {
+        clearTimeout(limit);
+        clearTimeout(timer);
+        resolve(exit ?? -1);
+      });
+    });
+    session.installing = null;
+    await show();
+    await notify(session.id, { sessionUpdate: "tool_call_update", toolCallId, status: code === 0 ? "completed" : "failed" });
+    await refreshSdk(true);
+    const state = await installState(provider);
+    const ok = code === 0 && state.state !== "missing";
+    await say(session.id, `${ok ? t.installed(provider) : t.installFailed(managed, code)}\n\n`);
+    await notify(session.id, { sessionUpdate: "config_option_update", configOptions: configOptions(session) });
+    return ok;
+  }
+
+  function configOptions(session) {
+    const choices = PROVIDER_CHOICES[mode];
+    return [
+      ...(mode === "manager" ? [managerOption(session)] : []),
+      {
+        id: "provider",
+        name: t.providerLabel,
+        category: "model",
+        type: "select",
+        currentValue: session.provider,
+        options: [
+          { value: DEFAULT_CHOICE, name: t.providerDefault(assistantProvider(session)) },
+          ...[...new Set([...choices, ...(choices.includes(session.provider) || session.provider === DEFAULT_CHOICE ? [] : [session.provider])])].map((value) => ({
+            value,
+            name: sdkCache.get(value)?.state === "missing" ? t.optionMissing(value) : modelOf(value) ? `${value} · ${modelOf(value)}` : value,
+          })),
+        ],
+      },
+    ];
+  }
+
+  let client = null;
+  let initializeParams = { protocolVersion: 1, clientCapabilities: {} };
+  const sessions = new Map();
+  const supportsForm = () => initializeParams.clientCapabilities?.elicitation?.form != null;
+  const accepted = (response) => (CreateElicitationResponse?.isAccept ? CreateElicitationResponse.isAccept(response) : response?.action === "accept");
+
+  async function notify(sessionId, update) {
+    if (!client) return;
+    try {
+      await client.notify(methods.client.session.update, { sessionId, update });
+    } catch (error) {
+      warn(`session update failed: ${errorMessage(error)}`);
+    }
+  }
+  const say = (sessionId, text) => notify(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+  const think = (sessionId, text) => notify(sessionId, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text } });
+
+  const COMMANDS = mode === "manager" ? ["make-goal", "manager", "model", "proposal", "questions", "status", "stop", "keep"] : ["model", "proposal", "questions", "status", "stop", "keep"];
+  // /make-goal as the TUI and Slack send it: a hidden request for the goal
+  // summary, with requestProposal (TAKT proposes a goal only then).
+  const MAKE_GOAL = "/make-goal";
+  function makeGoalOperation() {
+    let text = null;
+    try {
+      text = modules.i18n?.getLabel?.("manager.goSummaryRequest", language) ?? null;
+    } catch {
+      text = null;
+    }
+    return { kind: "message", text: text || t.goalRequestFallback, display: false, requestProposal: true };
+  }
+  function announceCommands(sessionId) {
+    return notify(sessionId, {
+      sessionUpdate: "available_commands_update",
+      availableCommands: COMMANDS.map((command) => ({ name: command, description: t.commands[command] })),
+    });
+  }
+
+  /**
+   * The conversation to attach to. The manager starts as `takt manager` does:
+   * the repository (or its workspace) of the thread's checkout, registered as a
+   * manager project so the daemon and the director know it.
+   */
+  async function assignmentFor(cwd) {
+    if (mode === "director") return { kind: "daemon" };
+    // Outside a repository there is no default manager: the person picks one.
+    if (!cwd) return null;
+    if (!modules.startup?.resolveManagerStartup || !modules.registry?.registerProject) return { kind: "repository", repositoryDirectory: cwd };
+    const globalConfigDirectory = modules.paths.getGlobalConfigDir();
+    let resolution;
+    try {
+      resolution = await modules.startup.resolveManagerStartup(cwd, globalConfigDirectory);
+    } catch {
+      return null;
+    }
+    if (resolution.kind === "selection") return null;
+    const { assignment } = resolution.context;
+    for (const directory of assignment.repositoryDirectories) {
+      await modules.registry.registerProject({ globalConfigDirectory, projectDirectory: directory, command: "manager", managerUsed: true });
+    }
+    return assignment.kind === "workspace"
+      ? { kind: "workspace", workspaceId: assignment.workspaceId }
+      : { kind: "repository", repositoryDirectory: assignment.repositoryDirectory };
+  }
+
+  /** Every manager TAKT knows (repositories used with a manager, and workspaces). */
+  async function knownManagers() {
+    if (!modules.managers?.listDirectorManagers || !configDirectory) return [];
+    try {
+      const { managers } = await modules.managers.listDirectorManagers(configDirectory);
+      return managers;
+    } catch {
+      return [];
+    }
+  }
+  const identityOf = (assignment) =>
+    assignment.kind === "workspace" ? { kind: "workspace", workspaceId: assignment.workspaceId } : { kind: "repository", repositoryDirectory: assignment.repositoryDirectory };
+  const labelOf = (assignment) =>
+    assignment.kind === "workspace"
+      ? t.workspace(assignment.name ?? assignment.workspaceId, assignment.repositoryDirectories?.length ?? 0)
+      : `${assignment.repositoryDirectory.split("/").filter(Boolean).at(-1)}（${assignment.repositoryDirectory}）`;
+  async function describeCurrent(session) {
+    const identity = session.assignment;
+    if (!identity) return null;
+    const known = await knownManagers();
+    const match = known.find((assignment) =>
+      identity.kind === "workspace" ? assignment.kind === "workspace" && assignment.workspaceId === identity.workspaceId : assignment.kind === "repository" && assignment.repositoryDirectory === identity.repositoryDirectory);
+    if (match) return labelOf(match);
+    return identity.kind === "workspace" ? identity.workspaceId : identity.repositoryDirectory;
+  }
+
+  /** Ask which manager to talk to (a form when the client has forms, otherwise a numbered list). */
+  async function pickManager(session, choice) {
+    const known = await knownManagers();
+    if (known.length === 0) {
+      await say(session.id, `${t.noManagers}\n`);
+      return null;
+    }
+    const labels = known.map((assignment, index) => `${index + 1}. ${labelOf(assignment)}`);
+    if (choice !== undefined) {
+      const picked = known[Number(choice) - 1];
+      if (!picked) {
+        await say(session.id, `${t.managerList(labels.join("\n"))}\n`);
+        return null;
+      }
+      return identityOf(picked);
+    }
+    if (!supportsForm()) {
+      await say(session.id, `${t.managerList(labels.join("\n"))}\n`);
+      return null;
+    }
+    const answer = await choose(session, t.pickManager, t.pickManagerBody, labels);
+    const index = answer ? labels.indexOf(answer) : -1;
+    if (index < 0) await say(session.id, `${t.managerList(labels.join("\n"))}\n`);
+    return index >= 0 ? identityOf(known[index]) : null;
+  }
+
+  async function switchManager(session, identity) {
+    session.conversation?.close();
+    session.conversation = null;
+    session.assignment = identity;
+    session.welcomed = false;
+    session.offeredRevision = null;
+    session.askedQuestions = new Set();
+    await open(session);
+    await refreshChoices(session);
+    await announceManager(session, true);
+    await say(session.id, `${t.switched((await describeCurrent(session)) ?? "?")}\n\n`);
+  }
+
+  async function waitForRead(conversation) {
+    const until = Date.now() + READ_WAIT_MS;
+    while (Date.now() < until) {
+      const snapshot = conversation.getSnapshot();
+      if (snapshot.connection === "connected" && snapshot.readStatus === "complete") return snapshot;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    return conversation.getSnapshot();
+  }
+
+  /** Pending questions routed to a person, from the snapshot. */
+  function questionsOf(snapshot) {
+    return snapshot.items
+      .filter((item) => item.kind === "inquiry" && item.inquiry.target.goalId !== null)
+      .map((item) => item.inquiry);
+  }
+
+  async function open(session) {
+    if (session.conversation && session.conversation.getSnapshot().connection === "connected") return;
+    // Resolved on first use: bb opens sessions to probe a provider, and that
+    // must not register a manager or start the daemon.
+    const fresh = !session.assignment;
+    session.assignment ??= await assignmentFor(session.cwd);
+    if (fresh && session.assignment && mode === "manager") {
+      // This checkout's manager may have just been registered: show it in the picker.
+      void refreshChoices(session).then(() => announceManager(session));
+    }
+    if (!session.assignment) {
+      const picked = await pickManager(session);
+      if (!picked) throw Object.assign(new Error(t.pickManager), { handled: true });
+      session.assignment = picked;
+    }
+    session.conversation?.close();
+    const conversation = new ConversationIpcClient(session.assignment, overridesOf(session));
+    session.conversation = conversation;
+    conversation.onOutput((output) => onOutput(session, output));
+    await conversation.connect();
+    await waitForRead(conversation);
+    recordConversation(session);
+    clearInterval(session.timer);
+    // The TUIs refresh their snapshot continually; proposals and questions arrive through it.
+    session.timer = setInterval(() => {
+      if (conversation.getSnapshot().connection === "connected") void conversation.refresh().catch(() => undefined);
+    }, REFRESH_MS);
+    session.timer.unref?.();
+  }
+
+  // --- live output ----------------------------------------------------------------
+  function onOutput(session, output) {
+    trace(JSON.stringify({ output: output.kind, operationId: output.operationId ?? null }));
+    const turn = session.turn;
+    const ours = turn && output.operationId !== undefined && output.operationId === turn.operationId;
+    const emit = (text, asThought = false) => {
+      if (turn) return asThought ? think(session.id, text) : say(session.id, text);
+      session.away.push(text);
+      return undefined;
+    };
+    switch (output.kind) {
+      case "user_message":
+        if (!session.sent.has(output.operationId)) void emit(`${t.other} ${output.message}\n\n`);
+        break;
+      case "turn_text":
+        if (ours) void think(session.id, `${output.message}\n`);
+        break;
+      case "progress":
+        void emit(`${output.message}\n`, true);
+        break;
+      case "notice":
+        if (!session.notices.has(output.id)) {
+          session.notices.add(output.id);
+          void emit(`${output.message}\n\n`);
+        }
+        break;
+      case "reply":
+        if (!ours) void emit(`${output.message}\n\n`);
+        break;
+      case "tool_started":
+        if (turn) {
+          void notify(session.id, {
+            sessionUpdate: "tool_call",
+            toolCallId: `takt-${output.entry.key}`,
+            title: toolTitle(output.entry),
+            kind: "other",
+            status: "in_progress",
+          });
+        }
+        break;
+      case "tool_completed":
+        if (turn) {
+          void notify(session.id, {
+            sessionUpdate: "tool_call_update",
+            toolCallId: `takt-${output.entry.key}`,
+            status: output.entry.status === "failure" ? "failed" : "completed",
+            ...(output.entry.result ? { content: [{ type: "content", content: { type: "text", text: oneLine(output.entry.result, 400) } }] } : {}),
+          });
+        }
+        break;
+      case "result":
+        if (ours) turn.finish(output.result);
+        else void emit(`${resultText(output.result)}\n\n`);
+        break;
+      default:
+        break;
+    }
+  }
+
+  function resultText(result) {
+    if (result.kind === "goal_registered") return t.registered(result.goal.objective, result.goal.id);
+    return result.message ?? "";
+  }
+
+  /** Submit a command and wait for its result. */
+  async function runOperation(session, command) {
+    let finish;
+    const done = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const turn = { operationId: null, finish };
+    session.turn = turn;
+    try {
+      const submitted = await session.conversation.submit(command, (operationId) => {
+        turn.operationId = operationId;
+        session.sent.add(operationId);
+      });
+      if (submitted.kind === "error") return { kind: "error", message: submitted.message };
+      turn.operationId = submitted.operationId;
+      session.sent.add(submitted.operationId);
+      if ((submitted.queuedMessageCount ?? 0) > 1) await say(session.id, `${t.queued(submitted.queuedMessageCount)}\n\n`);
+      // A result saved before we were listening arrives through the snapshot.
+      const watch = setInterval(() => {
+        const saved = session.conversation.getSnapshot().items.find((item) => item.kind === "turn_result" && item.operationId === turn.operationId);
+        if (saved) turn.finish(saved.result);
+        if (session.conversation.getSnapshot().connection === "disconnected") turn.finish({ kind: "error", message: t.disconnected });
+      }, 500);
+      try {
+        return await done;
+      } finally {
+        clearInterval(watch);
+      }
+    } finally {
+      session.turn = null;
+    }
+  }
+
+  // --- forms -------------------------------------------------------------------------
+  async function choose(session, title, body, options) {
+    if (!supportsForm()) {
+      await say(session.id, `${body}\n\n${t.formsUnavailable}\n\n`);
+      return null;
+    }
+    const toolCallId = `takt-conversation-ask-${randomUUID()}`;
+    await notify(session.id, {
+      sessionUpdate: "tool_call",
+      toolCallId,
+      title,
+      kind: "other",
+      status: "pending",
+      content: [{ type: "content", content: { type: "text", text: body } }],
+    });
+    const property = options
+      ? { type: "string", title, oneOf: options.map((option) => ({ const: option, title: option })) }
+      : { type: "string", title, minLength: 1 };
+    let answer = null;
+    try {
+      const response = await client.request(methods.client.elicitation.create, {
+        mode: "form",
+        sessionId: session.id,
+        toolCallId,
+        message: body,
+        requestedSchema: { type: "object", required: ["answer"], properties: { answer: property } },
+      });
+      if (accepted(response) && typeof response.content?.answer === "string") answer = response.content.answer;
+    } catch (error) {
+      warn(`form failed: ${errorMessage(error)}`);
+    } finally {
+      await notify(session.id, {
+        sessionUpdate: "tool_call_update",
+        toolCallId,
+        status: answer === null ? "failed" : "completed",
+        content: [{ type: "content", content: { type: "text", text: answer ?? "—" } }],
+      });
+    }
+    return answer;
+  }
+
+  async function offerProposal(session, force = false) {
+    const snapshot = session.conversation.getSnapshot();
+    const pending = snapshot.state?.pending;
+    if (!pending) {
+      if (force) await say(session.id, `${t.noProposal}\n`);
+      return;
+    }
+    if (!force && session.offeredRevision === pending.revision) return;
+    session.offeredRevision = pending.revision;
+    let text;
+    try {
+      text = modules.summary?.formatPendingSummary?.(pending, language) ?? JSON.stringify(pending.summary, null, 2);
+    } catch {
+      text = JSON.stringify(pending.summary, null, 2);
+    }
+    const body = `${t.proposalTitle}（${pending.repositoryDirectory}）\n\n${text}\n\n${t.proposalHint}`;
+    const choice = await choose(session, t.proposalTitle, body, [t.register, t.dismiss, t.later]);
+    if (choice !== t.register && choice !== t.dismiss) return;
+    const current = session.conversation.getSnapshot().state;
+    const result = await runOperation(session, {
+      kind: choice === t.register ? "approve_summary" : "dismiss_summary",
+      revision: pending.revision,
+      conversationId: current?.conversationId,
+    });
+    await say(session.id, `${resultText(result)}\n\n`);
+    if (choice === t.register && result.kind !== "error") void nameThread(session, "goal");
+  }
+
+  async function offerQuestions(session, force = false) {
+    const questions = questionsOf(session.conversation.getSnapshot());
+    const fresh = questions.filter((inquiry) => force || !session.askedQuestions.has(inquiry.question.id));
+    if (fresh.length === 0) {
+      if (force) await say(session.id, `${t.noQuestions}\n`);
+      return;
+    }
+    for (const inquiry of fresh) {
+      session.askedQuestions.add(inquiry.question.id);
+      const { target, question } = inquiry;
+      const kind = question.kind ?? "question";
+      const body = [`${inquiry.objective ?? ""}`, `${target.repositoryDirectory}`, "", question.body].join("\n").trim();
+      if (kind === "approval") {
+        await say(session.id, `${t.question(kind)}: ${oneLine(question.body, 200)}\n${t.approvalElsewhere}\n\n`);
+        continue;
+      }
+      const options = Array.isArray(question.options) && question.options.length > 0 ? question.options : null;
+      const choices = kind === "operation_request" ? [t.done, t.unable] : options;
+      const picked = await choose(session, t.question(kind), body, choices);
+      if (picked === null) {
+        await say(session.id, `${t.skip}\n`);
+        continue;
+      }
+      const answer = kind === "operation_request" ? { report: picked === t.done ? "completed" : "unable", text: "" } : { text: picked };
+      const result = await runOperation(session, {
+        kind: "answer_question",
+        target: { goalId: target.goalId, repositoryDirectory: target.repositoryDirectory },
+        questionId: question.id,
+        answer,
+      });
+      await say(session.id, `${resultText(result)}\n\n`);
+    }
+  }
+
+  async function flushAway(session) {
+    if (session.away.length === 0) return;
+    const lines = session.away.splice(0);
+    await say(session.id, `**${t.whileAway}**\n\n${lines.join("")}\n`);
+  }
+
+  async function welcome(session) {
+    const snapshot = session.conversation.getSnapshot();
+    const provider = effectiveProvider(session);
+    const needsModel = session.provider !== DEFAULT_CHOICE && MODEL_REQUIRED.has(provider) && !modelOf(provider);
+    const runnable = compatible(provider) && (await installState(provider)).state !== "missing" && !needsModel;
+    const model = session.provider === DEFAULT_CHOICE ? null : modelOf(session.provider);
+    const lines = [t.connected(name), "", `${t.providerNow(`${provider ?? "?"}${model ? ` · ${model}` : ""}`)}${runnable ? "" : t.providerNotReady}`];
+    if (mode === "manager") lines.push("", t.managerNow((await describeCurrent(session)) ?? "?"));
+    const history = snapshot.items.filter((item) => item.kind === "user_message" || item.kind === "turn_result").slice(-6);
+    if (history.length > 0) {
+      lines.push("", `**${t.recent}**`, "");
+      for (const item of history) {
+        lines.push(item.kind === "user_message" ? `- **${t.you}:** ${oneLine(item.message, 200)}` : `- **${name}:** ${oneLine(resultText(item.result), 300)}`);
+      }
+    }
+    if (snapshot.state?.pending) lines.push("", t.pendingProposal);
+    const questions = questionsOf(snapshot).length;
+    if (questions > 0) lines.push("", t.pendingQuestions(questions));
+    return lines.join("\n");
+  }
+
+  async function command(session, word, argument) {
+    switch (word) {
+      case "manager": {
+        if (argument === undefined && session.assignment) await say(session.id, `${t.managerNow((await describeCurrent(session)) ?? "?")}\n\n`);
+        const picked = await pickManager(session, argument);
+        if (picked) await switchManager(session, picked);
+        return undefined;
+      }
+      case "model": {
+        if (session.provider === DEFAULT_CHOICE) return say(session.id, `${t.modelDefaultOnly}\n`);
+        const provider = session.provider;
+        if (argument === undefined) {
+          await say(session.id, `${t.modelNow(provider, modelOf(provider))}\n\n`);
+          if (MODEL_REQUIRED.has(provider)) await pickModel(session, provider, true);
+          return undefined;
+        }
+        if (argument === "default") {
+          saveModel(provider, null);
+        } else if (MODEL_REQUIRED.has(provider) && !/^[\w.-]+\/\S+$/.test(argument)) {
+          return say(session.id, `${t.modelBad(provider)}\n`);
+        } else {
+          saveModel(provider, argument);
+        }
+        await useProvider(session, provider);
+        await notify(session.id, { sessionUpdate: "config_option_update", configOptions: configOptions(session) });
+        return say(session.id, `${t.modelSet(provider, argument === "default" ? null : argument)}\n`);
+      }
+      case "keep":
+        session.keep = true;
+        writeThreadState({ keep: true });
+        return say(session.id, `${t.kept}\n`);
+      case "proposal":
+        return offerProposal(session, true);
+      case "questions":
+        return offerQuestions(session, true);
+      case "status": {
+        const snapshot = session.conversation.getSnapshot();
+        return say(session.id, `${t.status({
+          connection: snapshot.connection,
+          running: Boolean(snapshot.state?.running),
+          queued: snapshot.state?.queuedMessageCount ?? 0,
+          pending: Boolean(snapshot.state?.pending),
+          questions: questionsOf(snapshot).length,
+        })}\n`);
+      }
+      case "stop":
+        return stop(session, true);
+      default:
+        return undefined;
+    }
+  }
+
+  async function stop(session, report) {
+    const running = session.conversation?.getSnapshot().state?.running;
+    if (!running) {
+      if (report) await say(session.id, `${t.nothingRunning}\n`);
+      return;
+    }
+    const result = await session.conversation.submit({ kind: "abort_turn", operationId: running.operationId, generation: running.generation });
+    if (report) await say(session.id, `${result.kind === "error" ? result.message : t.stopped}\n`);
+  }
+
+  function newSession(cwd) {
+    const session = {
+      id: randomUUID(),
+      cwd,
+      assignment: null,
+      conversation: null,
+      timer: null,
+      turn: null,
+      sent: new Set(),
+      notices: new Set(),
+      away: [],
+      askedQuestions: new Set(),
+      offeredRevision: null,
+      welcomed: false,
+      provider: readSettings()[mode]?.provider ?? DEFAULT_CHOICE,
+      archiveTimer: null,
+      keep: false,
+    };
+    sessions.set(session.id, session);
+    return session;
+  }
+
+  const passThroughParser = { parse: (value) => value };
+  const app = agent({ name })
+    .onConnect((connection) => {
+      client = connection.client;
+    })
+    .onRequest(methods.agent.initialize, passThroughParser, async ({ params }) => {
+      initializeParams = params;
+      return {
+        protocolVersion: 1,
+        agentInfo: { name: mode === "director" ? "takt-director" : "takt-manager", title: name, version: "0.1.0" },
+        agentCapabilities: { loadSession: false, promptCapabilities: { image: false, audio: false, embeddedContext: false } },
+        authMethods: [],
+      };
+    })
+    .onRequest(methods.agent.session.new, passThroughParser, async ({ params }) => {
+      const session = newSession(params.cwd);
+      await Promise.all([refreshChoices(session), refreshSdk()]);
+      setTimeout(() => void announceCommands(session.id), 300).unref?.();
+      return { sessionId: session.id, configOptions: configOptions(session) };
+    })
+    .onRequest(methods.agent.session.prompt, passThroughParser, async ({ params }) => {
+      const session = sessions.get(params.sessionId);
+      if (!session) throw new Error(`Unknown session: ${params.sessionId}`);
+      // Choosing the manager comes before attaching to one.
+      const early = /^\/manager(?:\s+(\S+))?\s*$/u.exec(promptText(params.prompt));
+      if (mode === "manager" && early) {
+        try {
+          await command(session, "manager", early[1]);
+        } catch (error) {
+          await say(session.id, `${t.cannotOpen(name)}\n\n${errorMessage(error)}\n`);
+        }
+        return { stopReason: "end_turn" };
+      }
+      try {
+        await open(session);
+      } catch (error) {
+        if (!error?.handled) await say(session.id, `${t.cannotOpen(name)}\n\n${errorMessage(error)}\n`);
+        return { stopReason: "end_turn" };
+      }
+      if (!session.welcomed) {
+        session.welcomed = true;
+        await say(session.id, `${await welcome(session)}\n\n---\n\n`);
+      }
+      await flushAway(session);
+      const text = promptText(params.prompt);
+      const slash = /^\/([a-z]+)(?:\s+(\S+))?\s*$/u.exec(text);
+      if (slash && COMMANDS.includes(slash[1])) {
+        await command(session, slash[1], slash[2]);
+        return { stopReason: "end_turn" };
+      }
+      if (text !== "") {
+        if (!(await ensureProvider(session))) return { stopReason: "end_turn" };
+        const result = await runOperation(session, mode === "manager" && text === MAKE_GOAL ? makeGoalOperation() : { kind: "message", text });
+        if (result.kind === "error") await say(session.id, `${result.message}\n`);
+        else await say(session.id, `${resultText(result)}\n`);
+      }
+      // What the turn produced for a person to decide.
+      await offerProposal(session);
+      await offerQuestions(session);
+      if (text !== "") await afterRequest(session);
+      return { stopReason: "end_turn" };
+    })
+    .onRequest(methods.agent.session.setConfigOption, passThroughParser, async ({ params }) => {
+      const session = sessions.get(params.sessionId);
+      if (!session) throw new Error(`Unknown session: ${params.sessionId}`);
+      if (params.configId === "manager" && mode === "manager" && typeof params.value === "string") {
+        if (params.value === "none") return { configOptions: configOptions(session) };
+        if (params.value !== currentManagerKey(session) || !session.assignment) {
+          await refreshChoices(session);
+          const choice = session.choices?.find((candidate) => candidate.value === params.value);
+          if (!choice) throw new Error(`Unknown manager: ${params.value}`);
+          const identity = choice.identity ?? (await assignmentFor(session.cwd));
+          if (!identity) throw new Error(t.noManagers);
+          await switchManager(session, identity);
+        }
+        return { configOptions: configOptions(session) };
+      }
+      if (params.configId !== "provider" || typeof params.value !== "string") throw new Error(`Unknown config option: ${params.configId}`);
+      const value = params.value;
+      if (value !== DEFAULT_CHOICE) {
+        try {
+          modules.providers.getProvider(value);
+        } catch {
+          throw new Error(`Unknown provider: ${value}`);
+        }
+      }
+      await useProvider(session, value);
+      return { configOptions: configOptions(session) };
+    })
+    .onNotification(methods.agent.session.cancel, passThroughParser, async ({ params }) => {
+      const session = sessions.get(params.sessionId);
+      session?.installing?.kill("SIGTERM");
+      if (session?.turn) await stop(session, false);
+    });
+
+  const { Readable, Writable } = await import("node:stream");
+  app.connect(ndJsonStream(Writable.toWeb(protocolOutput), Readable.toWeb(process.stdin)));
+  const shutdown = () => {
+    for (const session of sessions.values()) {
+      clearInterval(session.timer);
+      session.conversation?.close();
+    }
+  };
+  process.once("exit", shutdown);
+  process.stdin.once("end", () => {
+    shutdown();
+    process.exit(0);
+  });
+}
