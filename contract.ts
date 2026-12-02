@@ -13,6 +13,7 @@ import { liveHostMethods } from "./features/live/contract.js";
 import { managerHostMethods } from "./features/manager/contract.js";
 import { settingsHostMethods } from "./features/settings/contract.js";
 import { sweepHostMethods } from "./features/sweep/contract.js";
+import { langHostMethods } from "./features/lang/contract.js";
 import { tasksHostMethods } from "./features/tasks/contract.js";
 import { updateHostMethods } from "./features/update/contract.js";
 import { workflowsHostMethods } from "./features/workflows/contract.js";
@@ -92,4 +93,5 @@ export const hostContract = defineRpcContract({
   ...inboxHostMethods,
   ...sweepHostMethods,
   ...attachHostMethods,
+  ...langHostMethods,
 });

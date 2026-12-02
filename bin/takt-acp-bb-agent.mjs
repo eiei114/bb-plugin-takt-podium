@@ -35,6 +35,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SHIMMED } from "./takt-acp-bb-hooks.mjs";
+import { currentLang } from "./lang.mjs";
 
 const DEFAULT_WORKFLOW = "default";
 const MODES = ["assistant", "grill-me"];
@@ -104,14 +105,14 @@ const TEXT = {
   modeSet: { en: "Interaction mode set to {mode}. The conversation so far is kept.", ja: "対話モードを {mode} にしました。これまでの会話は引き継いでいます。" },
   modeUnknown: { en: "Unknown mode: {mode}. Choose {choices}.", ja: "不明なモードです: {mode}。{choices} から選んでください。" },
   providerList: { en: "Providers (current: {current})", ja: "プロバイダ（現在: {current}）" },
-  providerSet: { en: "Provider set to {provider}; model and effort were reset. The conversation so far is kept.", ja: "プロバイダを {プロバイダ} にしました。モデルと推論強度は初期化しました。これまでの会話は引き継いでいます。" },
-  providerUnknown: { en: "Unknown provider: {provider}. Run /provider to list them.", ja: "不明なプロバイダです: {プロバイダ}。/provider で一覧を表示できます。" },
-  modelCurrent: { en: "Current model: {model} (provider: {provider})", ja: "現在のモデル: {model}（プロバイダ: {プロバイダ}）" },
+  providerSet: { en: "Provider set to {provider}; model and effort were reset. The conversation so far is kept.", ja: "プロバイダを {provider} にしました。モデルと推論強度は初期化しました。これまでの会話は引き継いでいます。" },
+  providerUnknown: { en: "Unknown provider: {provider}. Run /provider to list them.", ja: "不明なプロバイダです: {provider}。/provider で一覧を表示できます。" },
+  modelCurrent: { en: "Current model: {model} (provider: {provider})", ja: "現在のモデル: {model}（プロバイダ: {provider}）" },
   modelSet: { en: "Model set to {model}. The conversation so far is kept.", ja: "モデルを {model} にしました。これまでの会話は引き継いでいます。" },
   effortCurrent: { en: "Current effort: {effort} (choices: {choices})", ja: "現在の推論強度: {effort}（選択肢: {choices}）" },
   effortSet: { en: "Effort set to {effort}.", ja: "推論強度を {effort} にしました。" },
   effortUnknown: { en: "Unknown effort: {effort}. Choose {choices}.", ja: "不明な推論強度です: {effort}。{choices} から選んでください。" },
-  effortUnsupported: { en: "Provider {provider} has no effort setting.", ja: "プロバイダ {プロバイダ} には推論強度の設定がありません。" },
+  effortUnsupported: { en: "Provider {provider} has no effort setting.", ja: "プロバイダ {provider} には推論強度の設定がありません。" },
   settingFailed: { en: "Could not apply the setting: {reason}", ja: "設定を反映できませんでした: {reason}" },
   acceptStart: { en: "Using the latest assistant reply as the task.", ja: "最新のアシスタント発言をタスクとして使います。" },
   replayNone: { en: "There is no earlier task from this conversation to run again.", ja: "この会話で作ったタスクがまだありません。" },
@@ -454,7 +455,8 @@ export async function startAgent({ taktRoot, distUrl, protocolOutput, trace }) {
   }
 
   function langOf(outer) {
-    return outer.commandContext?.sessionContext?.lang ?? outer.lang ?? "en";
+    // The plugin page's language choice; TAKT's own session language is the fallback.
+    return currentLang(outer.commandContext?.sessionContext?.lang ?? outer.lang ?? "en");
   }
 
   // --- config: workflows, models, effort ---------------------------------------

@@ -4,6 +4,7 @@
 // non-workflow agents use it — in an ordinary bb thread.
 import type { ServerApi } from "../../lib/server-api.js";
 import { TAKT_PROVIDER_ID } from "../../lib/server-api.js";
+import { tr } from "../../lib/lang.js";
 
 /** TAKT provider → bb provider. Providers bb has no agent for go to the TAKT chat (its conversation-mode provider). */
 function bbProvider(provider: string | null): string {
@@ -30,28 +31,28 @@ export async function fixAgent(api: ServerApi, projectId: string, cwd?: string):
   // A model only means something to the agent it was configured for.
   const model = providerId === TAKT_PROVIDER_ID ? null : (agent?.model ?? null);
   const effort = providerId === TAKT_PROVIDER_ID ? null : (agent?.effort ?? null);
-  const label = [BB_NAME[providerId] ?? providerId, model, effort].filter(Boolean).join(" · ") + (providerId === TAKT_PROVIDER_ID && agent?.provider ? `（${agent.provider} は bb にないため）` : "");
+  const label = [BB_NAME[providerId] ?? providerId, model, effort].filter(Boolean).join(" · ") + (providerId === TAKT_PROVIDER_ID && agent?.provider ? tr(`（${agent.provider} は bb にないため）`, ` (${agent.provider} is not available in bb)`) : "");
   return { providerId, model, effort, label };
 }
 
 function prompt(input: { title: string; problem: string; projectName: string; root: string; cwd: string }): string {
   return [
-    "TAKT の bb プラグインが表示している問題を直してください。",
+    tr("TAKT の bb プラグインが表示している問題を直してください。", "Please fix the problem shown by TAKT's bb plugin."),
     "",
-    "## 問題",
+    tr("## 問題", "## Problem"),
     input.title,
     "",
     input.problem.trim(),
     "",
-    "## 場所",
-    `- プロジェクト: ${input.projectName}（${input.root}）`,
-    `- 作業ディレクトリ: ${input.cwd}`,
+    tr("## 場所", "## Location"),
+    tr(`- プロジェクト: ${input.projectName}（${input.root}）`, `- Project: ${input.projectName} (${input.root})`),
+    tr(`- 作業ディレクトリ: ${input.cwd}`, `- Working directory: ${input.cwd}`),
     "",
-    "## 進め方",
-    "- まず原因を調べ、何をどう直すかを短く説明してから直してください。",
-    "- 削除・上書き・アンインストール・強制 push など元に戻しにくい操作は、実行する前に確認を取ってください。",
-    "- TAKT 本体（npm の takt パッケージ）のファイルは書き換えないでください。設定やインストールの状態を直すのは構いません。",
-    "- 直したら、同じ問題がもう出ないことの確かめ方を示してください。",
+    tr("## 進め方", "## How to proceed"),
+    tr("- まず原因を調べ、何をどう直すかを短く説明してから直してください。", "- First find the cause, briefly explain what you will fix and how, then fix it."),
+    tr("- 削除・上書き・アンインストール・強制 push など元に戻しにくい操作は、実行する前に確認を取ってください。", "- Ask for confirmation before any hard-to-undo operation such as deleting, overwriting, uninstalling, or force-pushing."),
+    tr("- TAKT 本体（npm の takt パッケージ）のファイルは書き換えないでください。設定やインストールの状態を直すのは構いません。", "- Do not modify files of TAKT itself (the npm takt package). Fixing configuration or installation state is fine."),
+    tr("- 直したら、同じ問題がもう出ないことの確かめ方を示してください。", "- After fixing, show how to confirm that the same problem no longer occurs."),
   ].join("\n");
 }
 
@@ -64,7 +65,7 @@ export async function fixWithAi(api: ServerApi, input: { projectId: string; cwd?
     environment: { type: "host" as const, hostId: project.hostId, workspace: { type: "unmanaged" as const, path: cwd } },
     providerId: agent.providerId,
     permissionMode: "accept-edits" as const,
-    title: `直す: ${input.title}`.slice(0, 120),
+    title: tr(`直す: ${input.title}`, `Fix: ${input.title}`).slice(0, 120),
     prompt: prompt({ title: input.title, problem: input.problem, projectName: project.name, root: project.root, cwd }),
   };
   // The profile's model and effort when bb's agent takes them; less when it does not.

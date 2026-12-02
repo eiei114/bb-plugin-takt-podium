@@ -22,6 +22,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { currentLang } from "./lang.mjs";
 
 const warn = (message) => process.stderr.write(`takt-conversation-acp-bb: ${message}\n`);
 const errorMessage = (error) => (error instanceof Error ? error.message : String(error));
@@ -260,7 +261,7 @@ const TEXT = {
     modelKept: (p, model) => `The ${p} model is unchanged (${model ?? "not set"}).`,
     modelDefaultOnly: "With the default provider (runtime.yaml assistant), the model also comes from runtime.yaml. Choose a provider above to change its model.",
     managerNow: (label) => `Manager: ${label}`,
-    settleNote: "Progress shows on this thread's row and in the TAKT page's 全体 tab (working, waiting for you, failed). Once its work is done (goal completed, PR merged) the thread settles away by itself, and comes back when you are needed (/keep to keep it).",
+    settleNote: "Progress shows on this thread's row and in the TAKT page's Overview tab (working, waiting for you, failed). Once its work is done (goal completed, PR merged) the thread settles away by itself, and comes back when you are needed (/keep to keep it).",
     defaultTitle: (label, director) => (director ? "TAKT Director" : `${label} · manager`),
     kept: "This thread will not settle away by itself.",
     managerLabel: "Manager",
@@ -326,7 +327,9 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
   } catch {
     // English labels.
   }
-  const t = TEXT[language];
+  // The plugin page's language choice (re-read as it changes); TAKT's own language is the fallback.
+  const t = new Proxy({}, { get: (_target, key) => TEXT[currentLang(language)][key] });
+  const paren = (text) => (currentLang(language) === "ja" ? `（${text}）` : ` (${text})`);
   const name = mode === "director" ? t.director : t.manager;
 
   let configDirectory = null;
@@ -839,7 +842,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
   const labelOf = (assignment) =>
     assignment.kind === "workspace"
       ? t.workspace(assignment.name ?? assignment.workspaceId, assignment.repositoryDirectories?.length ?? 0)
-      : `${assignment.repositoryDirectory.split("/").filter(Boolean).at(-1)}（${assignment.repositoryDirectory}）`;
+      : `${assignment.repositoryDirectory.split("/").filter(Boolean).at(-1)}${paren(assignment.repositoryDirectory)}`;
   async function describeCurrent(session) {
     const identity = session.assignment;
     if (!identity) return null;
@@ -1089,7 +1092,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
     } catch {
       text = JSON.stringify(pending.summary, null, 2);
     }
-    const body = `${t.proposalTitle}（${pending.repositoryDirectory}）\n\n${text}\n\n${t.proposalHint}`;
+    const body = `${t.proposalTitle}${paren(pending.repositoryDirectory)}\n\n${text}\n\n${t.proposalHint}`;
     const choice = await choose(session, t.proposalTitle, body, [t.register, t.dismiss, t.later]);
     if (choice !== t.register && choice !== t.dismiss) return;
     const current = session.conversation.getSnapshot().state;
@@ -1256,7 +1259,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       initializeParams = params;
       return {
         protocolVersion: 1,
-        agentInfo: { name: mode === "director" ? "takt-director" : "takt-manager", title: name, version: "0.1.0" },
+        agentInfo: { name: mode === "director" ? "takt-director" : "takt-manager", title: name, version: "0.2.0" },
         agentCapabilities: { loadSession: false, promptCapabilities: { image: false, audio: false, embeddedContext: false } },
         authMethods: [],
       };

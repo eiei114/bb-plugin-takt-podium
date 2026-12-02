@@ -16,6 +16,7 @@ import {
   type WorkflowSummary,
   type workflowsHostMethods,
 } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 // ---------------------------------------------------------------------------
 // TAKT internals (loaded from the installed dist/; every use is guarded)
@@ -165,14 +166,14 @@ function rulesOf(step: Obj): Array<{ condition: string; next: string }> {
 
 function notesOf(step: Obj): string[] {
   const notes: string[] = [];
-  if (step.requiresUserInput === true) notes.push("ユーザー入力を待つ");
-  if (step.wait) notes.push("条件を待つ");
-  if (step.edit === true) notes.push("ファイルを編集できる");
+  if (step.requiresUserInput === true) notes.push(tr("ユーザー入力を待つ", "Waits for user input"));
+  if (step.wait) notes.push(tr("条件を待つ", "Waits for a condition"));
+  if (step.edit === true) notes.push(tr("ファイルを編集できる", "Can edit files"));
   if (Array.isArray(step.outputContracts) && step.outputContracts.length > 0) {
-    notes.push(`レポート: ${(step.outputContracts as Obj[]).map((contract) => text(contract.name)).filter((name) => name !== "").join(", ")}`);
+    notes.push(tr("レポート", "Report") + `: ${(step.outputContracts as Obj[]).map((contract) => text(contract.name)).filter((name) => name !== "").join(", ")}`);
   }
   if (Array.isArray(step.systemInputs) && step.systemInputs.length > 0) {
-    notes.push(`入力: ${(step.systemInputs as Obj[]).map((input) => text(input.type)).filter((type) => type !== "").join(", ")}`);
+    notes.push(tr("入力", "Input") + `: ${(step.systemInputs as Obj[]).map((input) => text(input.type)).filter((type) => type !== "").join(", ")}`);
   }
   return notes;
 }
@@ -214,7 +215,7 @@ function toStep(step: Obj, callPaths: Map<string, string>): WorkflowStep {
   const base = simpleStep(step, callPaths);
   if (step.parallel && !Array.isArray(step.parallel)) {
     const record = step.parallel as Obj;
-    if (record.pool) base.notes.push("実行時に追加のレビュアーを選ぶ");
+    if (record.pool) base.notes.push(tr("実行時に追加のレビュアーを選ぶ", "Picks extra reviewers at run time"));
   }
   return { ...base, children: children.map((child) => simpleStep(child, new Map())) };
 }
@@ -287,7 +288,7 @@ async function workflowDetail(cwd: string, name: string, signal: AbortSignal): P
       limited: false,
     };
   }
-  if (!view) throw new Error(`ワークフローを読み込めませんでした: ${name}`);
+  if (!view) throw new Error(tr(`ワークフローを読み込めませんでした: ${name}`, `Could not load the workflow: ${name}`));
   // takt-mcp only: no personas, no max steps.
   const steps: WorkflowStep[] = view.steps.map((step) => {
     const kind = text(step.kind);
@@ -524,7 +525,7 @@ export function workflowsHostHandlers(): HostHandlersFor<typeof workflowsHostMet
     workflow_check: ({ cwd, kind, target }, context) => {
       const value = checkTarget(target);
       if (kind === "doctor") return runTakt(context, ["workflow", "doctor", ...(value === "" ? [] : [value])], cwd);
-      if (value === "") throw new Error("ワークフロー名を指定してください");
+      if (value === "") throw new Error(tr("ワークフロー名を指定してください", "Specify a workflow name"));
       return runTakt(context, kind === "inspect" ? ["workflow", "inspect", value] : ["prompt", value], cwd);
     },
     workflow_eject: ({ cwd, name, facetType, global }, context) => {
@@ -539,11 +540,11 @@ export function workflowsHostHandlers(): HostHandlersFor<typeof workflowsHostMet
     // takt asks "install?" (and "overwrite?" for an installed package) on stdin;
     // the page has already confirmed, so both are answered yes.
     repertoire_add: ({ cwd, spec }, context) => {
-      if (!GITHUB_SPEC.test(spec)) throw new Error("github:owner/repo または github:owner/repo@ref の形で指定してください");
+      if (!GITHUB_SPEC.test(spec)) throw new Error(tr("github:owner/repo または github:owner/repo@ref の形で指定してください", "Use the form github:owner/repo or github:owner/repo@ref"));
       return runTakt(context, ["repertoire", "add", spec], cwd, "y\ny\n", 300_000);
     },
     repertoire_remove: ({ cwd, scope }, context) => {
-      if (!SCOPE.test(scope)) throw new Error("@owner/repo の形で指定してください");
+      if (!SCOPE.test(scope)) throw new Error(tr("@owner/repo の形で指定してください", "Use the form @owner/repo"));
       return runTakt(context, ["repertoire", "remove", scope], cwd, "y\n");
     },
   };

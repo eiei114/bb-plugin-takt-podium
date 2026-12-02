@@ -7,6 +7,7 @@ import { findTaktRoot, jobStatus, startJob, type HostContext } from "../../lib/h
 import { runDirectorBridge } from "../director/bridge.js";
 import type { InboxMedia, InboxProposal, StoredRecommendation, inboxHostMethods } from "./contract.js";
 import { INBOX_SOURCE } from "./worker.js";
+import { lang, tr } from "../../lib/lang.js";
 
 const KIND = "inbox";
 const KEY = "recommendations";
@@ -46,24 +47,24 @@ const MEDIA_TYPES: Record<string, { kind: InboxMedia["kind"]; mime: string; limi
 function readMedia(cwd: string, reference: string): InboxMedia {
   const base: InboxMedia = { path: reference, kind: "other", mime: null, dataUrl: null, html: null, size: null, error: null };
   const type = MEDIA_TYPES[extname(reference).toLowerCase()];
-  if (!type) return { ...base, error: "対応していない形式です" };
+  if (!type) return { ...base, error: tr("対応していない形式です", "Unsupported format") };
   let repository: string;
   try {
     repository = realpathSync(cwd);
   } catch {
-    return { ...base, kind: type.kind, error: "リポジトリが見つかりません" };
+    return { ...base, kind: type.kind, error: tr("リポジトリが見つかりません", "Repository not found") };
   }
   const candidate = isAbsolute(reference) ? reference : resolve(repository, reference.replace(/^\.\//, ""));
   let real: string;
   try {
     real = realpathSync(candidate);
   } catch {
-    return { ...base, kind: type.kind, mime: type.mime, error: "ファイルが見つかりません" };
+    return { ...base, kind: type.kind, mime: type.mime, error: tr("ファイルが見つかりません", "File not found") };
   }
   const allowed = [repository + sep, join(dirname(repository), "takt-worktrees") + sep];
-  if (!allowed.some((root) => real.startsWith(root))) return { ...base, kind: type.kind, mime: type.mime, error: "リポジトリの外のファイルは表示しません" };
+  if (!allowed.some((root) => real.startsWith(root))) return { ...base, kind: type.kind, mime: type.mime, error: tr("リポジトリの外のファイルは表示しません", "Files outside the repository are not shown") };
   const size = statSync(real).size;
-  if (size > type.limit) return { ...base, kind: type.kind, mime: type.mime, size, error: `大きすぎるため表示しません（${Math.round(size / 1048576)} MB）` };
+  if (size > type.limit) return { ...base, kind: type.kind, mime: type.mime, size, error: tr(`大きすぎるため表示しません（${Math.round(size / 1048576)} MB）`, `Too large to show (${Math.round(size / 1048576)} MB)`) };
   const data = readFileSync(real);
   if (type.kind === "html") return { ...base, kind: "html", mime: type.mime, size, html: data.toString("utf8") };
   return { ...base, kind: type.kind, mime: type.mime, size, dataUrl: `data:${type.mime};base64,${data.toString("base64")}` };
@@ -79,7 +80,7 @@ export function inboxHostHandlers(): HostHandlersFor<typeof inboxHostMethods> {
     inbox_recommend: ({ cwd, questions }, context) => {
       if (jobStatus(context, KIND, KEY, 1).running) return { started: false };
       const root = findTaktRoot();
-      if (!root) throw new Error("takt が見つかりません（PATH を確認してください）");
+      if (!root) throw new Error(tr("takt が見つかりません（PATH を確認してください）", "takt not found (check your PATH)"));
       startJob(context, {
         kind: KIND,
         key: KEY,
@@ -87,7 +88,7 @@ export function inboxHostHandlers(): HostHandlersFor<typeof inboxHostMethods> {
         cwd,
         script: 'exec node --input-type=module -e "$1"',
         args: [INBOX_SOURCE],
-        env: { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ questions, out: outFile(context) }) },
+        env: { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ uiLang: lang(), questions, out: outFile(context) }) },
       });
       return { started: true };
     },

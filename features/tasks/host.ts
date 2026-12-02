@@ -5,6 +5,7 @@ import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { findTaktRoot, isAlive, jobStatus, runCommand, runCommandToFile, startJob, stopJob, type HostContext } from "../../lib/host-lib.js";
 import { BRIDGE_SOURCE, bridgeEnv, parseBridgeOutput, runBridge } from "./bridge.js";
 import type { DiffFiles, PrPreview, RequeueOptions, TaskBranch, TaskJob, TaskOrder, TaskResult, tasksHostMethods } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 /** Runner jobs live under <dataDir>/runners/<hash(cwd)>/. */
 const RUNNER_KIND = "runners";
@@ -93,7 +94,7 @@ function executionLock(cwd: string): { kind: string; pid: number; holder: "daemo
   return null;
 }
 
-const LOCK_HOLDER: Record<string, string> = { daemon: "TAKT の daemon（worker）", run: "別の takt run", watch: "別の takt watch", other: "別の TAKT のプロセス" };
+const lockHolder = (holder: string): string => ({ daemon: tr("TAKT の daemon（worker）", "TAKT daemon (worker)"), run: tr("別の takt run", "another takt run"), watch: tr("別の takt watch", "another takt watch"), other: tr("別の TAKT のプロセス", "another TAKT process") })[holder] ?? holder;
 
 /** The runner's state, with the lock holder when it is not this runner. */
 function runnerState(context: HostContext, cwd: string) {
@@ -112,7 +113,10 @@ export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
       const lock = executionLock(cwd);
       if (lock) {
         throw new Error(
-          `${LOCK_HOLDER[lock.holder]}がこのプロジェクトのタスクを実行中です（PID ${lock.pid}）。TAKT は1つのプロジェクトで run / watch を1つしか動かせません。${lock.holder === "daemon" ? "ゴールのタスクは daemon が実行するので、watch は要りません。" : ""}終わってから始めてください。`,
+          tr(
+            `${lockHolder(lock.holder)}がこのプロジェクトのタスクを実行中です（PID ${lock.pid}）。TAKT は1つのプロジェクトで run / watch を1つしか動かせません。${lock.holder === "daemon" ? "ゴールのタスクは daemon が実行するので、watch は要りません。" : ""}終わってから始めてください。`,
+            `${lockHolder(lock.holder)} is running tasks for this project (PID ${lock.pid}). TAKT can run only one run / watch per project. ${lock.holder === "daemon" ? "Goal tasks are run by the daemon, so you do not need watch. " : ""}Start again after it finishes.`,
+          ),
         );
       }
       startJob(context, {
@@ -210,7 +214,7 @@ export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
     task_job_start: ({ cwd, name, kind, action, branch }, context) => {
       const root = findTaktRoot();
       if (action === "create_pr" || action === "pull") {
-        if (!root) throw new Error("takt が見つかりません（PATH を確認してください）");
+        if (!root) throw new Error(tr("takt が見つかりません（PATH を確認してください）", "takt not found (check your PATH)"));
         startJob(context, {
           kind: TASK_JOB_KIND,
           key: jobKey(cwd, name),
@@ -221,7 +225,7 @@ export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
           env: bridgeEnv(root, cwd, action, { name, kind }),
         });
       } else {
-        if (!branch) throw new Error("ブランチがありません");
+        if (!branch) throw new Error(tr("ブランチがありません", "No branch"));
         startJob(context, {
           kind: TASK_JOB_KIND,
           key: jobKey(cwd, name),

@@ -9,12 +9,19 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { errorText, formatTime } from "../../lib/ui";
+import { tr } from "../../lib/i18n";
+import { lang } from "../../lib/lang";
 import type { Rpc } from "../../lib/ui";
 import type { Changelog, SdkRow, UpdateCheck, UpdateCheckResult, UpdateJobStatus, UpdateState, UpdateStatus } from "./contract";
 import { FixWithAI } from "../director/fix-ui";
 
 const POLL_MS = 2000;
-const VIA_LABEL: Record<string, string> = { npm: "npm", mise: "mise", plugin: "プラグイン", other: "その他" };
+const VIA_LABEL: Record<string, string> = {
+  npm: "npm",
+  mise: "mise",
+  get plugin() { return tr("プラグイン", "Plugin"); },
+  get other() { return tr("その他", "Other"); },
+};
 const SDK_LABEL: Record<string, string> = {
   "claude-sdk": "Claude Agent SDK",
   codex: "Codex SDK",
@@ -64,7 +71,7 @@ function CheckRow({ check, rpc, projectId }: { check: UpdateCheckResult; rpc: Rp
         {check.detail ? <div className="whitespace-pre-wrap break-words text-muted-foreground">{check.detail}</div> : null}
       </div>
       {check.status === "warn" || check.status === "fail" ? (
-        <FixWithAI rpc={rpc} projectId={projectId} title={`TAKT の確認「${check.label}」が${check.status === "fail" ? "失敗" : "警告"}`} problem={`確認: ${check.label}（${check.status}）\n${check.detail ?? ""}`} />
+        <FixWithAI rpc={rpc} projectId={projectId} title={tr(`TAKT の確認「${check.label}」が${check.status === "fail" ? "失敗" : "警告"}`, `TAKT check "${check.label}" ${check.status === "fail" ? "failed" : "warned"}`)} problem={tr(`確認: ${check.label}（${check.status}）\n${check.detail ?? ""}`, `Check: ${check.label} (${check.status})\n${check.detail ?? ""}`)} />
       ) : null}
     </li>
   );
@@ -94,8 +101,8 @@ function Installs({ status, rpc, projectId }: { status: UpdateStatus; rpc: Rpc; 
     <div>
       <button type="button" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)} aria-expanded={open}>
         <Icon name={open ? "ChevronDown" : "ChevronRight"} className="size-3.5" />
-        PATH 上の takt / takt-mcp / takt-acp（{status.installs.length} 件）
-        {stray.length > 0 ? <span className="ml-1 text-amber-600 dark:text-amber-400">別のバージョンが {stray.length} 件</span> : null}
+        {tr(`PATH 上の takt / takt-mcp / takt-acp（${status.installs.length} 件）`, `takt / takt-mcp / takt-acp on PATH (${status.installs.length})`)}
+        {stray.length > 0 ? <span className="ml-1 text-amber-600 dark:text-amber-400">{tr(`別のバージョンが ${stray.length} 件`, `${stray.length} other ${stray.length === 1 ? "version" : "versions"}`)}</span> : null}
       </button>
       {open ? (
         <ul className="mt-1.5 divide-y divide-border overflow-hidden rounded-md border border-border text-xs">
@@ -104,15 +111,15 @@ function Installs({ status, rpc, projectId }: { status: UpdateStatus; rpc: Rpc; 
               <span className="font-medium">{install.command}</span>
               {install.version ? <Chip tone="muted">{install.version}</Chip> : null}
               <Chip tone="muted">{VIA_LABEL[install.via] ?? install.via}</Chip>
-              {install.active ? <Chip tone="ok">使用中</Chip> : null}
+              {install.active ? <Chip tone="ok">{tr("使用中", "In use")}</Chip> : null}
               {stray.includes(install) ? (
                 <>
-                  <Chip tone="warn">使用中（{activeVersion(install.command)}）と別のバージョン</Chip>
+                  <Chip tone="warn">{tr(`使用中（${activeVersion(install.command)}）と別のバージョン`, `Different from the version in use (${activeVersion(install.command)})`)}</Chip>
                   <FixWithAI
                     rpc={rpc}
                     projectId={projectId}
-                    title={`PATH に別のバージョンの ${install.command}（${install.version}）がある`}
-                    problem={[`使用中: ${install.command} ${activeVersion(install.command)}`, `別のもの: ${install.command} ${install.version}（${VIA_LABEL[install.via] ?? install.via}）`, `パス: ${install.path}${install.realPath && install.realPath !== install.path ? ` → ${install.realPath}` : ""}`, install.note ? `メモ: ${install.note}` : "", "", "PATH 上の takt / takt-mcp / takt-acp（bb のホストの PATH）:", ...status.installs.map((entry) => `- ${entry.command} ${entry.version ?? "?"} ${entry.path}${entry.active ? "（使用中）" : ""}`), "", "使わない方を片付けるか、使う方に揃えてください。アンインストールする前に確認してください。"].join("\n")}
+                    title={tr(`PATH に別のバージョンの ${install.command}（${install.version}）がある`, `A different version of ${install.command} (${install.version}) is on PATH`)}
+                    problem={[tr(`使用中: ${install.command} ${activeVersion(install.command)}`, `In use: ${install.command} ${activeVersion(install.command)}`), tr(`別のもの: ${install.command} ${install.version}（${VIA_LABEL[install.via] ?? install.via}）`, `Other: ${install.command} ${install.version} (${VIA_LABEL[install.via] ?? install.via})`), tr(`パス: ${install.path}${install.realPath && install.realPath !== install.path ? ` → ${install.realPath}` : ""}`, `Path: ${install.path}${install.realPath && install.realPath !== install.path ? ` → ${install.realPath}` : ""}`), install.note ? tr(`メモ: ${install.note}`, `Note: ${install.note}`) : "", "", tr("PATH 上の takt / takt-mcp / takt-acp（bb のホストの PATH）:", "takt / takt-mcp / takt-acp on PATH (the PATH of the bb host):"), ...status.installs.map((entry) => `- ${entry.command} ${entry.version ?? "?"} ${entry.path}${entry.active ? tr("（使用中）", " (in use)") : ""}`), "", tr("使わない方を片付けるか、使う方に揃えてください。アンインストールする前に確認してください。", "Clean up the one that is not used, or align everything to the one that is. Confirm with me before uninstalling anything.")].join("\n")}
                   />
                 </>
               ) : null}
@@ -125,7 +132,7 @@ function Installs({ status, rpc, projectId }: { status: UpdateStatus; rpc: Rpc; 
           ))}
         </ul>
       ) : null}
-      <p className="mt-1 text-[11px] text-muted-foreground">bb のホストが使う PATH で探しています。ターミナルの PATH とは異なる場合があります。</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{tr("bb のホストが使う PATH で探しています。ターミナルの PATH とは異なる場合があります。", "Searched using the PATH of the bb host. It may differ from your terminal's PATH.")}</p>
     </div>
   );
 }
@@ -143,7 +150,7 @@ function ChangelogView({ log }: { log: Changelog }) {
         <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-2.5">
           <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-destructive">
             <Icon name="AlertTriangle" className="size-3.5" />
-            互換性に関わる変更（BREAKING）
+            {tr("互換性に関わる変更（BREAKING）", "Breaking changes (BREAKING)")}
           </div>
           <ul className="space-y-2">
             {breaking.map((entry, index) => (
@@ -154,7 +161,7 @@ function ChangelogView({ log }: { log: Changelog }) {
                 {entry.affects.length > 0 ? (
                   <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] font-medium text-destructive">
                     <Icon name="Info" className="size-3" />
-                    あなたの設定に関係しそうです: {entry.affects.join(" / ")}
+                    {tr(`あなたの設定に関係しそうです: ${entry.affects.join(" / ")}`, `May affect your settings: ${entry.affects.join(" / ")}`)}
                   </div>
                 ) : null}
               </li>
@@ -162,7 +169,7 @@ function ChangelogView({ log }: { log: Changelog }) {
           </ul>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">互換性を壊す変更（BREAKING）はありません。</p>
+        <p className="text-xs text-muted-foreground">{tr("互換性を壊す変更（BREAKING）はありません。", "No breaking changes (BREAKING).")}</p>
       )}
       {log.versions.map((version) => (
         <details key={version.version} className="rounded-md border border-border">
@@ -189,7 +196,7 @@ function ChangelogView({ log }: { log: Changelog }) {
       {log.source ? (
         <a href={log.source} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
           <Icon name="ExternalLink" className="size-3" />
-          GitHub の変更履歴を開く
+          {tr("GitHub の変更履歴を開く", "Open the changelog on GitHub")}
         </a>
       ) : null}
     </div>
@@ -334,15 +341,15 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
     <div className="space-y-4">
       <section className="rounded-lg border border-border bg-card p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-semibold">TAKT 本体</h2>
-          {status?.version ? <Chip tone="muted">インストール済み {status.version}</Chip> : null}
-          {check?.latest ? <Chip tone="muted">最新 {check.latest}</Chip> : null}
-          {check?.available ? <Chip tone="warn">更新があります</Chip> : check?.latest && check.installed ? <Chip tone="ok">最新です</Chip> : null}
+          <h2 className="text-sm font-semibold">{tr("TAKT 本体", "TAKT itself")}</h2>
+          {status?.version ? <Chip tone="muted">{tr(`インストール済み ${status.version}`, `Installed ${status.version}`)}</Chip> : null}
+          {check?.latest ? <Chip tone="muted">{tr(`最新 ${check.latest}`, `Latest ${check.latest}`)}</Chip> : null}
+          {check?.available ? <Chip tone="warn">{tr("更新があります", "Update available")}</Chip> : check?.latest && check.installed ? <Chip tone="ok">{tr("最新です", "Up to date")}</Chip> : null}
           <div className="ml-auto flex items-center gap-2">
-            {check?.checkedAt ? <span className="text-[11px] text-muted-foreground">確認: {formatTime(check.checkedAt)}</span> : null}
+            {check?.checkedAt ? <span className="text-[11px] text-muted-foreground">{tr("確認: ", "Checked: ")}{formatTime(check.checkedAt)}</span> : null}
             <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void refresh()}>
               <Icon name={busy === "refresh" ? "Spinner" : "ArrowReloadHorizontal"} className="size-3.5" />
-              再確認
+              {tr("再確認", "Check again")}
             </Button>
           </div>
         </div>
@@ -350,7 +357,7 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
         {status ? (
           <div className="mt-2 space-y-2 text-xs">
             <div className="text-muted-foreground">
-              使用中の takt: <span className="break-all text-foreground">{status.binary ?? "見つかりません"}</span>
+              {tr("使用中の takt: ", "takt in use: ")}<span className="break-all text-foreground">{status.binary ?? tr("見つかりません", "not found")}</span>
               {status.root ? <span className="break-all"> → {status.root}</span> : null}
             </div>
             {status.warnings.map((warning) => (
@@ -362,7 +369,7 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
             <Installs status={status} rpc={rpc} projectId={projectId} />
           </div>
         ) : (
-          <p className="mt-2 text-xs text-muted-foreground">読み込み中…</p>
+          <p className="mt-2 text-xs text-muted-foreground">{tr("読み込み中…", "Loading…")}</p>
         )}
         {check?.error ? <p className="mt-2 text-xs text-muted-foreground">{check.error}</p> : null}
         {error ? (
@@ -382,7 +389,7 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
       {check?.available && changelog && !running ? (
         <section className="rounded-lg border border-border bg-card p-3">
           <h3 className="mb-2 text-sm font-semibold">
-            変更点（{installed} → {latest}）{changelog.lang === "ja" ? "" : "・英語"}
+            {tr(`変更点（${installed} → ${latest}）${changelog.lang === "ja" ? "" : "・英語"}`, `Changes (${installed} → ${latest})${changelog.lang === "en" ? "" : " (Japanese)"}`)}
           </h3>
           {changelog.error ? <p className="text-xs text-muted-foreground">{changelog.error}</p> : <ChangelogView log={changelog} />}
         </section>
@@ -390,7 +397,7 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
 
       {/* Update, rollback */}
       <section className="rounded-lg border border-border bg-card p-3">
-        <h3 className="mb-2 text-sm font-semibold">更新と巻き戻し</h3>
+        <h3 className="mb-2 text-sm font-semibold">{tr("更新と巻き戻し", "Update and roll back")}</h3>
         {status?.cannotUpdate ? (
           <p className="text-xs text-muted-foreground">
             <Icon name="Info" className="mr-1 inline size-3.5" />
@@ -399,14 +406,14 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
         ) : null}
         {work > 0 && !running ? (
           <div className="mb-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-300">
-            <div className="mb-1 font-medium">実行中の作業があります。終わってから更新することをおすすめします。</div>
+            <div className="mb-1 font-medium">{tr("実行中の作業があります。終わってから更新することをおすすめします。", "Work is in progress. We recommend updating after it finishes.")}</div>
             <ul className="list-disc pl-5">
               {status?.activeWork.runners.map((entry) => <li key={entry}>{entry}</li>)}
-              {status?.activeWork.tasks.map((entry) => <li key={entry}>タスク: {entry}</li>)}
+              {status?.activeWork.tasks.map((entry) => <li key={entry}>{tr("タスク: ", "Task: ")}{entry}</li>)}
             </ul>
             <label className="mt-1.5 flex items-center gap-1.5">
               <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />
-              実行中でも更新する
+              {tr("実行中でも更新する", "Update even while work is running")}
             </label>
           </div>
         ) : null}
@@ -414,28 +421,28 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
         {confirm ? (
           <div className="rounded-md border border-border bg-muted/40 p-2.5 text-xs">
             <div className="mb-1 font-medium">
-              {confirm.action === "update" ? `TAKT を ${confirm.version} に更新します` : `TAKT を ${confirm.version} に戻します`}
+              {confirm.action === "update" ? tr(`TAKT を ${confirm.version} に更新します`, `Update TAKT to ${confirm.version}`) : tr(`TAKT を ${confirm.version} に戻します`, `Roll TAKT back to ${confirm.version}`)}
             </div>
             <ol className="mb-2 list-decimal space-y-0.5 pl-5 text-muted-foreground">
               <li>
                 <code>npm install -g takt@{confirm.version}</code>（{status?.prefix}）
               </li>
               <li>
-                <code>takt update</code> で、導入済みの管理 SDK をそのバージョンの固定版に合わせる
+                {lang() === "ja" ? <><code>takt update</code> で、導入済みの管理 SDK をそのバージョンの固定版に合わせる</> : <>Align the installed managed SDKs with that version's pinned versions using <code>takt update</code></>}
               </li>
-              <li>takt --version、runtime.yaml / config.yaml の検証、takt-acp-bb の自己診断を確認し、takt-mcp を再起動する</li>
+              <li>{tr("takt --version、runtime.yaml / config.yaml の検証、takt-acp-bb の自己診断を確認し、takt-mcp を再起動する", "Check takt --version, the runtime.yaml / config.yaml validation and the takt-acp-bb self-diagnosis, then restart takt-mcp")}</li>
             </ol>
             {confirm.action === "update" && status?.version ? (
-              <p className="mb-2 text-muted-foreground">問題があれば {status.version} に戻せます。</p>
+              <p className="mb-2 text-muted-foreground">{tr(`問題があれば ${status.version} に戻せます。`, `If something goes wrong, you can roll back to ${status.version}.`)}</p>
             ) : null}
-            {work > 0 && !force ? <p className="mb-2 text-destructive">実行中の作業があるため、上の「実行中でも更新する」を選ぶまで開始できません。</p> : null}
+            {work > 0 && !force ? <p className="mb-2 text-destructive">{tr("実行中の作業があるため、上の「実行中でも更新する」を選ぶまで開始できません。", "Work is in progress, so this cannot start until you select \"Update even while work is running\" above.")}</p> : null}
             <div className="flex gap-2">
               <Button size="sm" disabled={busy !== null || (work > 0 && !force)} onClick={() => void start(confirm.action, confirm.version)}>
                 <Icon name={busy === "start" ? "Spinner" : "Play"} className="size-3.5" />
-                実行する
+                {tr("実行する", "Run")}
               </Button>
               <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setConfirm(null)}>
-                やめる
+                {tr("やめる", "Cancel")}
               </Button>
             </div>
           </div>
@@ -444,24 +451,24 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
             {check?.available && latest ? (
               <Button size="sm" disabled={!canStart} onClick={() => setConfirm({ action: "update", version: latest })}>
                 <Icon name="ArrowReloadHorizontal" className="size-3.5" />
-                更新する（{latest}）
+                {tr(`更新する（${latest}）`, `Update (${latest})`)}
               </Button>
             ) : null}
             {status?.rollbackTo ? (
               <Button size="sm" variant="outline" disabled={!canStart} onClick={() => setConfirm({ action: "rollback", version: status.rollbackTo as string })}>
                 <Icon name="RotateCcw" className="size-3.5" />
-                直前のバージョン（{status.rollbackTo}）に戻す
+                {tr(`直前のバージョン（${status.rollbackTo}）に戻す`, `Roll back to the previous version (${status.rollbackTo})`)}
               </Button>
             ) : null}
             {versions.length > 0 ? (
               <span className="flex items-center gap-1">
                 <select
-                  aria-label="インストールするバージョン"
+                  aria-label={tr("インストールするバージョン", "Version to install")}
                   value={pickVersion}
                   onChange={(event) => setPickVersion(event.target.value)}
                   className="h-8 rounded-md border border-border bg-background px-2 text-xs"
                 >
-                  <option value="">バージョンを選んでインストール…</option>
+                  <option value="">{tr("バージョンを選んでインストール…", "Choose a version to install…")}</option>
                   {versions.map((version) => (
                     <option key={version} value={version}>
                       {version}
@@ -474,11 +481,11 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
                   disabled={!canStart || pickVersion === ""}
                   onClick={() => setConfirm({ action: status?.version && pickVersion && status.version.localeCompare(pickVersion, undefined, { numeric: true }) < 0 ? "update" : "rollback", version: pickVersion })}
                 >
-                  入れる
+                  {tr("入れる", "Install")}
                 </Button>
               </span>
             ) : null}
-            {!check?.available && !status?.rollbackTo && versions.length === 0 ? <span className="text-xs text-muted-foreground">現在実行できる操作はありません。</span> : null}
+            {!check?.available && !status?.rollbackTo && versions.length === 0 ? <span className="text-xs text-muted-foreground">{tr("現在実行できる操作はありません。", "Nothing to do right now.")}</span> : null}
           </div>
         )}
 
@@ -487,13 +494,13 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
             {state ? (
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Chip tone={state.phase === "ok" ? "ok" : state.phase === "failed" ? "bad" : state.phase === "warn" ? "warn" : "muted"}>
-                  {{ running: "実行中", ok: "完了", warn: "要確認", failed: "失敗" }[state.phase]}
+                  {{ running: tr("実行中", "Running"), ok: tr("完了", "Done"), warn: tr("要確認", "Needs review"), failed: tr("失敗", "Failed") }[state.phase]}
                 </Chip>
                 <span>
-                  {state.action === "update" ? "更新" : "巻き戻し"} {state.from ?? "?"} → {state.to}
+                  {state.action === "update" ? tr("更新", "Update") : tr("巻き戻し", "Roll back")} {state.from ?? "?"} → {state.to}
                 </span>
                 {state.finishedAt ? <span className="text-muted-foreground">{formatTime(state.finishedAt)}</span> : null}
-                {state.phase === "running" && !job.running ? <span className="text-muted-foreground">確認しています…</span> : null}
+                {state.phase === "running" && !job.running ? <span className="text-muted-foreground">{tr("確認しています…", "Checking…")}</span> : null}
               </div>
             ) : null}
             {state?.message ? <p className="text-xs text-muted-foreground">{state.message}</p> : null}
@@ -587,11 +594,11 @@ function SdkPanel({ rpc, projectId, refreshKey, locked }: { rpc: Rpc; projectId:
   return (
     <section className="rounded-lg border border-border bg-card p-3">
       <div className="mb-2 flex items-center gap-2">
-        <h3 className="text-sm font-semibold">管理 SDK</h3>
-        <span className="text-[11px] text-muted-foreground">~/.takt/&lt;プロバイダ&gt;/ に TAKT がインストールする SDK です。固定版は TAKT が決めます。</span>
+        <h3 className="text-sm font-semibold">{tr("管理 SDK", "Managed SDKs")}</h3>
+        <span className="text-[11px] text-muted-foreground">{tr("~/.takt/<プロバイダ>/ に TAKT がインストールする SDK です。固定版は TAKT が決めます。", "SDKs that TAKT installs under ~/.takt/<provider>/. TAKT decides the pinned versions.")}</span>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={load}>
           <Icon name="ArrowReloadHorizontal" className="size-3.5" />
-          再読み込み
+          {tr("再読み込み", "Reload")}
         </Button>
       </div>
       {loadError ? <p className="mb-2 text-xs text-muted-foreground">{loadError}</p> : null}
@@ -601,7 +608,7 @@ function SdkPanel({ rpc, projectId, refreshKey, locked }: { rpc: Rpc; projectId:
         </p>
       ) : null}
       {rows === null ? (
-        <p className="text-xs text-muted-foreground">読み込み中…</p>
+        <p className="text-xs text-muted-foreground">{tr("読み込み中…", "Loading…")}</p>
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-md border border-border">
           {rows.map((row) => {
@@ -614,13 +621,13 @@ function SdkPanel({ rpc, projectId, refreshKey, locked }: { rpc: Rpc; projectId:
                   <span className="font-medium">{SDK_LABEL[row.provider] ?? row.provider}</span>
                   <span className="text-muted-foreground">{row.provider}</span>
                   <Chip tone={row.state === "ready" ? "ok" : row.state === "stale" ? "warn" : "muted"}>
-                    {{ ready: "最新（固定版と同じ）", stale: "固定版と異なる", missing: "未導入" }[row.state]}
+                    {{ ready: tr("最新（固定版と同じ）", "Up to date (matches pinned)"), stale: tr("固定版と異なる", "Differs from pinned"), missing: tr("未導入", "Not installed") }[row.state]}
                   </Chip>
                   {job?.running ? <Chip tone="muted">{job.mode}…</Chip> : null}
                   <div className="ml-auto flex items-center gap-2">
                     {action && !pending ? (
                       <Button size="sm" variant={row.state === "stale" ? "default" : "outline"} disabled={job?.running === true || anyRunning || locked} onClick={() => setConfirm({ provider: row.provider, action })}>
-                        {action === "update" ? "更新" : "インストール"}
+                        {action === "update" ? tr("更新", "Update") : tr("インストール", "Install")}
                       </Button>
                     ) : null}
                   </div>
@@ -629,7 +636,7 @@ function SdkPanel({ rpc, projectId, refreshKey, locked }: { rpc: Rpc; projectId:
                   <div className="mt-1 text-[11px] text-muted-foreground">
                     {row.packages.map((entry) => (
                       <span key={entry.name} className="mr-3 inline-block">
-                        {entry.name.replace(/^@[^/]+\//, "")}: {entry.installed ?? "なし"}
+                        {entry.name.replace(/^@[^/]+\//, "")}: {entry.installed ?? tr("なし", "none")}
                         {entry.installed !== entry.pinned ? ` → ${entry.pinned ?? "?"}` : ""}
                       </span>
                     ))}
@@ -637,28 +644,28 @@ function SdkPanel({ rpc, projectId, refreshKey, locked }: { rpc: Rpc; projectId:
                 ) : null}
                 {row.cause ? (
                   <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground" title={row.cause}>
-                    <span className="min-w-0 flex-1">TAKT の診断: {row.cause.split(/(?<=\.)\s/)[0]}</span>
-                    <FixWithAI rpc={rpc} projectId={projectId} title={`管理 SDK ${row.provider} が使えない（${row.state}）`} problem={`管理 SDK: ${row.provider}（状態: ${row.state}）\nTAKT の診断: ${row.cause}\n\n入っている版と固定版: ${row.packages.map((entry) => `${entry.name} ${entry.installed ?? "なし"} → ${entry.pinned ?? "?"}`).join(", ")}\n\n直し方の候補: takt install ${row.provider}（--force で入れ直し）。`} />
+                    <span className="min-w-0 flex-1">{tr("TAKT の診断: ", "TAKT diagnosis: ")}{row.cause.split(/(?<=\.)\s/)[0]}</span>
+                    <FixWithAI rpc={rpc} projectId={projectId} title={tr(`管理 SDK ${row.provider} が使えない（${row.state}）`, `Managed SDK ${row.provider} is unusable (${row.state})`)} problem={tr(`管理 SDK: ${row.provider}（状態: ${row.state}）\nTAKT の診断: ${row.cause}\n\n入っている版と固定版: ${row.packages.map((entry) => `${entry.name} ${entry.installed ?? "なし"} → ${entry.pinned ?? "?"}`).join(", ")}\n\n直し方の候補: takt install ${row.provider}（--force で入れ直し）。`, `Managed SDK: ${row.provider} (state: ${row.state})\nTAKT diagnosis: ${row.cause}\n\nInstalled vs pinned: ${row.packages.map((entry) => `${entry.name} ${entry.installed ?? "none"} → ${entry.pinned ?? "?"}`).join(", ")}\n\nSuggested fix: takt install ${row.provider} (reinstall with --force).`)} />
                   </div>
                 ) : null}
                 {pending && confirm ? (
                   <div className="mt-2 rounded-md border border-border bg-muted/40 p-2">
                     <div className="mb-1.5">
-                      <code>takt {confirm.action} {row.provider}</code> を実行します{row.sizeMb && confirm.action === "install" ? `（約 ${row.sizeMb} MB をダウンロード）` : ""}。
+                      {lang() === "ja" ? <><code>takt {confirm.action} {row.provider}</code> を実行します{row.sizeMb && confirm.action === "install" ? `（約 ${row.sizeMb} MB をダウンロード）` : ""}。</> : <>Runs <code>takt {confirm.action} {row.provider}</code>{row.sizeMb && confirm.action === "install" ? ` (downloads about ${row.sizeMb} MB)` : ""}.</>}
                     </div>
                     <div className="flex gap-2">
                       <Button size="sm" onClick={() => void run(row.provider, confirm.action)}>
-                        実行する
+                        {tr("実行する", "Run")}
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
-                        やめる
+                        {tr("やめる", "Cancel")}
                       </Button>
                     </div>
                   </div>
                 ) : null}
                 {job && (job.running || job.exitCode !== null) && job.tail.length > 1 ? (
                   <div className="mt-2 space-y-1">
-                    {!job.running ? <div className={job.exitCode === 0 ? "text-primary" : "text-destructive"}>{job.exitCode === 0 ? "完了しました" : `失敗しました（終了コード ${job.exitCode}）`}</div> : null}
+                    {!job.running ? <div className={job.exitCode === 0 ? "text-primary" : "text-destructive"}>{job.exitCode === 0 ? tr("完了しました", "Done") : tr(`失敗しました（終了コード ${job.exitCode}）`, `Failed (exit code ${job.exitCode})`)}</div> : null}
                     <LogTail job={job} />
                   </div>
                 ) : null}
@@ -686,9 +693,9 @@ export function UpdateBanner({ rpc, projectId, onOpen }: { rpc: Rpc; projectId: 
     >
       <Icon name="ArrowReloadHorizontal" className="size-4 shrink-0" />
       <span>
-        TAKT {info.latest} に更新できます（現在は {info.installed}）
+        {tr(`TAKT ${info.latest} に更新できます（現在は ${info.installed}）`, `TAKT ${info.latest} is available (currently ${info.installed})`)}
       </span>
-      <span className="ml-auto text-xs underline">更新タブを開く</span>
+      <span className="ml-auto text-xs underline">{tr("更新タブを開く", "Open the Updates tab")}</span>
     </button>
   );
 }

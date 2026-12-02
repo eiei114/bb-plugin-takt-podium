@@ -10,6 +10,7 @@ import {
   type SnapshotTask,
   type liveRpcMethods,
 } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 /** How often every project is re-read. The `changed` signal refreshes a project sooner. */
 const POLL_MS = 45_000;
@@ -28,12 +29,13 @@ interface ProjectState {
   error: string | null;
 }
 
-const NOTICE_TEXT: Record<string, string> = {
-  completed: "が完了しました",
-  failed: "が失敗しました",
-  exceeded: "が上限に達しました",
-  pr_failed: "の PR 作成に失敗しました",
-};
+const noticeText = (status: string): string | undefined =>
+  ({
+    completed: tr("が完了しました", " completed"),
+    failed: tr("が失敗しました", " failed"),
+    exceeded: tr("が上限に達しました", " exceeded its limit"),
+    pr_failed: tr("の PR 作成に失敗しました", " failed to create its PR"),
+  })[status];
 
 const sendResultSchema = z.object({ ok: z.literal(true), channels: z.array(z.string()) });
 
@@ -161,10 +163,10 @@ function createMonitor(api: ServerApi): Monitor {
   async function notify(project: ProjectRef, tasks: SnapshotTask[]): Promise<void> {
     const messages = tasks.slice(0, MAX_INDIVIDUAL_NOTIFICATIONS).map((task) => ({
       title: `TAKT: ${project.name}`,
-      body: `「${task.name}」${NOTICE_TEXT[task.status] ?? ` が ${task.status} になりました`}`,
+      body: tr(`「${task.name}」`, `"${task.name}"`) + (noticeText(task.status) ?? tr(` が ${task.status} になりました`, ` is now ${task.status}`)),
     }));
     if (tasks.length > MAX_INDIVIDUAL_NOTIFICATIONS) {
-      messages.push({ title: `TAKT: ${project.name}`, body: `ほか ${tasks.length - MAX_INDIVIDUAL_NOTIFICATIONS} 件のタスクが終了しました` });
+      messages.push({ title: `TAKT: ${project.name}`, body: tr(`ほか ${tasks.length - MAX_INDIVIDUAL_NOTIFICATIONS} 件のタスクが終了しました`, `${tasks.length - MAX_INDIVIDUAL_NOTIFICATIONS} more ${tasks.length - MAX_INDIVIDUAL_NOTIFICATIONS === 1 ? "task" : "tasks"} finished`) });
     }
     for (const message of messages) {
       try {

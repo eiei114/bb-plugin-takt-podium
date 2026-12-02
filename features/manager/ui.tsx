@@ -10,6 +10,7 @@ import { GoalsPanel } from "./goals-ui";
 import { SubTabs } from "./parts";
 import { PrPanel } from "./pr-ui";
 import { RuntimePanel } from "./runtime-ui";
+import { tr } from "../../lib/i18n";
 
 export function ManagerTab({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; projectId: string; refreshKey: number; onChat: (prompt: string, title: string) => void }) {
   const [section, setSection] = useState<"goals" | "runtime" | "prs">("goals");
@@ -38,25 +39,28 @@ export function ManagerTab({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; p
   }, [rpc, projectId]);
   const who =
     manager === undefined
-      ? "このリポジトリのマネージャーを確認しています…"
+      ? tr("このリポジトリのマネージャーを確認しています…", "Checking this repository's manager…")
       : manager === null
-        ? "このリポジトリにはまだマネージャーがいません。話しかけると、このリポジトリのマネージャーとして始まります。"
+        ? tr("このリポジトリにはまだマネージャーがいません。話しかけると、このリポジトリのマネージャーとして始まります。", "This repository has no manager yet. Talk to it and it will start as this repository's manager.")
         : manager.kind === "workspace"
-          ? `このリポジトリは、ワークスペース「${manager.name}」のマネージャーが担当しています（${manager.repositoryDirectories.length} リポジトリ: ${manager.repositoryDirectories.map((directory) => directory.split("/").filter(Boolean).at(-1)).join("、")}）。`
-          : "このリポジトリのマネージャーです。";
+          ? tr(
+              `このリポジトリは、ワークスペース「${manager.name}」のマネージャーが担当しています（${manager.repositoryDirectories.length} リポジトリ: ${manager.repositoryDirectories.map((directory) => directory.split("/").filter(Boolean).at(-1)).join("、")}）。`,
+              `This repository is covered by the manager of the workspace "${manager.name}" (${manager.repositoryDirectories.length} ${manager.repositoryDirectories.length === 1 ? "repository" : "repositories"}: ${manager.repositoryDirectories.map((directory) => directory.split("/").filter(Boolean).at(-1)).join(", ")}).`,
+            )
+          : tr("このリポジトリのマネージャーです。", "This is the manager of this repository.");
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
         <Icon name="Bot" className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 text-muted-foreground">
-          {who} マネージャーに頼むとほかのリポジトリも担当できます（ワークスペース）。すべてのマネージャーをまとめるのはディレクターです。
+          {who} {tr("マネージャーに頼むとほかのリポジトリも担当できます（ワークスペース）。すべてのマネージャーをまとめるのはディレクターです。", "Ask the manager and it can cover other repositories too (a workspace). The director oversees all managers.")}
         </span>
         <Button size="sm" variant="outline" onClick={() => chat.open("manager", projectId, manager ? { managerId: manager.id, name: manager.name } : {})}>
           <Icon name="MessageSquare" className="size-3.5" />
-          マネージャーと話す
+          {tr("マネージャーと話す", "Talk to the manager")}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => navigate.toPluginPanel("takt", { subPath: "all" })}>
-          ディレクター
+          {tr("ディレクター", "Director")}
         </Button>
       </div>
       <ErrorLine error={chat.error} />
@@ -64,9 +68,9 @@ export function ManagerTab({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; p
         value={section}
         onChange={setSection}
         items={[
-          { id: "goals", label: "ゴール" },
-          { id: "runtime", label: "マネージャーの実行" },
-          { id: "prs", label: "PR（merge / caccia）" },
+          { id: "goals", label: tr("ゴール", "Goals") },
+          { id: "runtime", label: tr("マネージャーの実行", "Manager runtime") },
+          { id: "prs", label: tr("PR（merge / caccia）", "PRs (merge / caccia)") },
         ]}
       />
       <div className="mt-3">

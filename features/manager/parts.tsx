@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { tr } from "../../lib/i18n";
 
 export function SubTabs<T extends string>({ value, onChange, items }: { value: T; onChange: (value: T) => void; items: Array<{ id: T; label: string; badge?: number }> }) {
   return (
@@ -33,7 +34,7 @@ export function ConfirmButton({
   label,
   icon,
   prompt,
-  confirmLabel = "実行する",
+  confirmLabel = tr("実行する", "Run"),
   variant = "outline",
   disabled,
   onConfirm,
@@ -71,7 +72,7 @@ export function ConfirmButton({
           {confirmLabel}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setAsking(false)}>
-          やめる
+          {tr("やめる", "Cancel")}
         </Button>
       </div>
     </div>
@@ -98,7 +99,7 @@ export function Chip({ children, tone = "muted" }: { children: ReactNode; tone?:
 }
 
 /** Live log of a job: scrolls to the end when new lines arrive. */
-export function JobLog({ lines, empty = "出力はまだありません。" }: { lines: string[]; empty?: string }) {
+export function JobLog({ lines, empty = tr("出力はまだありません。", "No output yet.") }: { lines: string[]; empty?: string }) {
   const ref = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;

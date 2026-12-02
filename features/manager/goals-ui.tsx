@@ -11,8 +11,10 @@ import {
 import { GoalDetail } from "./goals-detail";
 import { Chip, ConfirmButton, Field, splitLines } from "./parts";
 import { useOpenTerminal } from "./runtime-ui";
+import { tr } from "../../lib/i18n";
+import { lang } from "../../lib/lang";
 
-const GOAL_STATUS: Record<string, string> = { created: "進行中", awaiting_merge: "マージ待ち", completed: "完了" };
+const goalStatus = (): Record<string, string> => ({ created: tr("進行中", "In progress"), awaiting_merge: tr("マージ待ち", "Awaiting merge"), completed: tr("完了", "Completed") });
 
 function CreateGoal({ rpc, projectId, onCreated, onCancel }: { rpc: Rpc; projectId: string; onCreated: (id: string) => void; onCancel: () => void }) {
   const [objective, setObjective] = useState("");
@@ -42,27 +44,31 @@ function CreateGoal({ rpc, projectId, onCreated, onCancel }: { rpc: Rpc; project
   return (
     <div className="space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
       <p className="text-xs text-muted-foreground">
-        ゴールをここで直接登録します（AI は使いません）。マネージャーと相談して決めたい場合は、一覧の「マネージャーと相談」から会話し、 <code>/make-goal</code> で提案を作ると承認待ちに表示されます。
+        {lang() === "ja" ? (
+          <>ゴールをここで直接登録します（AI は使いません）。マネージャーと相談して決めたい場合は、一覧の「マネージャーと相談」から会話し、 <code>/make-goal</code> で提案を作ると承認待ちに表示されます。</>
+        ) : (
+          <>Register a goal directly here (no AI is used). To decide it with the manager, start a conversation from "Consult the manager" in the list; a proposal made with <code>/make-goal</code> appears under awaiting approval.</>
+        )}
       </p>
-      <Field label="目的（何を実現するか）">
+      <Field label={tr("目的（何を実現するか）", "Objective (what to achieve)")}>
         <Textarea rows={4} value={objective} onChange={(event) => setObjective(event.target.value)} />
       </Field>
-      <Field label="受け入れ条件（1行に1つ、1つ以上）" hint="達成を確認できる条件を書いてください">
+      <Field label={tr("受け入れ条件（1行に1つ、1つ以上）", "Acceptance criteria (one per line, at least one)")} hint={tr("達成を確認できる条件を書いてください", "Write conditions that let you confirm it is achieved")}>
         <Textarea rows={4} value={criteria} onChange={(event) => setCriteria(event.target.value)} />
       </Field>
-      <Field label="制約（1行に1つ）">
+      <Field label={tr("制約（1行に1つ）", "Constraints (one per line)")}>
         <Textarea rows={3} value={constraints} onChange={(event) => setConstraints(event.target.value)} />
       </Field>
-      <Field label="対象外（1行に1つ）">
+      <Field label={tr("対象外（1行に1つ）", "Out of scope (one per line)")}>
         <Textarea rows={3} value={outOfScope} onChange={(event) => setOutOfScope(event.target.value)} />
       </Field>
       <details>
-        <summary className="cursor-pointer text-xs text-muted-foreground">ブランチを指定する（省略すると現在のブランチ）</summary>
+        <summary className="cursor-pointer text-xs text-muted-foreground">{tr("ブランチを指定する（省略すると現在のブランチ）", "Specify branches (the current branch if omitted)")}</summary>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
-          <Field label="開始ブランチ">
+          <Field label={tr("開始ブランチ", "Start branch")}>
             <Input value={startBranch} onChange={(event) => setStartBranch(event.target.value)} />
           </Field>
-          <Field label="統合先ブランチ">
+          <Field label={tr("統合先ブランチ", "Integration branch")}>
             <Input value={integrationBranch} onChange={(event) => setIntegrationBranch(event.target.value)} />
           </Field>
         </div>
@@ -70,10 +76,10 @@ function CreateGoal({ rpc, projectId, onCreated, onCancel }: { rpc: Rpc; project
       <ErrorLine error={action.error} />
       <div className="flex gap-2">
         <Button size="sm" disabled={action.busy !== null || objective.trim() === "" || criteriaList.length === 0} onClick={() => void create()}>
-          ゴールを登録
+          {tr("ゴールを登録", "Register goal")}
         </Button>
         <Button size="sm" variant="outline" onClick={onCancel}>
-          やめる
+          {tr("やめる", "Cancel")}
         </Button>
       </div>
     </div>
@@ -97,7 +103,7 @@ function Proposals({ rpc, projectId, proposals, onChanged }: { rpc: Rpc; project
   const pending = proposals.filter((proposal) => !decided.includes(proposalKey(proposal)));
   if (pending.length === 0) return null;
   return (
-    <Section title="承認待ちのゴール提案">
+    <Section title={tr("承認待ちのゴール提案", "Goal proposals awaiting approval")}>
       <ul className="space-y-2">
         {pending.map((proposal) => {
           const fields = (proposal.fields as Json[] | undefined) ?? [];
@@ -106,9 +112,9 @@ function Proposals({ rpc, projectId, proposals, onChanged }: { rpc: Rpc; project
             <li key={`${str(proposal.conversationId)}-${str(proposal.revision)}`} className="rounded-lg border border-border bg-card p-3 text-sm">
               <Markdown content={str(objective?.preview ?? objective?.text ?? JSON.stringify(fields).slice(0, 600))} />
               <div className="mt-2 flex gap-2">
-                <ConfirmButton label="承認してゴールにする" variant="default" prompt="この提案をゴールとして登録します（AI は使いません）。" confirmLabel="登録する" disabled={action.busy !== null} onConfirm={() => void decide(proposal, true)} />
+                <ConfirmButton label={tr("承認してゴールにする", "Approve as goal")} variant="default" prompt={tr("この提案をゴールとして登録します（AI は使いません）。", "This registers the proposal as a goal (no AI is used).")} confirmLabel={tr("登録する", "Register")} disabled={action.busy !== null} onConfirm={() => void decide(proposal, true)} />
                 <Button size="sm" variant="outline" disabled={action.busy !== null} onClick={() => void decide(proposal, false)}>
-                  却下
+                  {tr("却下", "Reject")}
                 </Button>
               </div>
             </li>
@@ -127,8 +133,8 @@ function Inquiries({ rpc, projectId, inquiries, onChanged }: { rpc: Rpc; project
   const open = inquiries.filter((inquiry) => !withdrawn.includes(str(inquiry.id)));
   if (open.length === 0) return null;
   return (
-    <Section title="ゴールに紐づかない問い合わせ">
-      <p className="mb-2 text-xs text-muted-foreground">マネージャーからの未回答の問い合わせです。回答はマネージャーの画面（Ctrl+R）で行います。不要になったものはここで取り下げられます。</p>
+    <Section title={tr("ゴールに紐づかない問い合わせ", "Inquiries not tied to a goal")}>
+      <p className="mb-2 text-xs text-muted-foreground">{tr("マネージャーからの未回答の問い合わせです。回答はマネージャーの画面（Ctrl+R）で行います。不要になったものはここで取り下げられます。", "Unanswered inquiries from the manager. Answer them in the manager screen (Ctrl+R). Ones you no longer need can be withdrawn here.")}</p>
       <ul className="space-y-2">
         {open.map((inquiry) => (
           <li key={str(inquiry.id)} className="rounded-lg border border-border bg-card p-3 text-sm">
@@ -138,15 +144,15 @@ function Inquiries({ rpc, projectId, inquiries, onChanged }: { rpc: Rpc; project
             </div>
             <Markdown content={str(inquiry.body)} />
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Input className="max-w-xs" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="取り下げの理由" aria-label="取り下げの理由" />
+              <Input className="max-w-xs" value={reason} onChange={(event) => setReason(event.target.value)} placeholder={tr("取り下げの理由", "Reason for withdrawing")} aria-label={tr("取り下げの理由", "Reason for withdrawing")} />
               <ConfirmButton
-                label="取り下げる"
+                label={tr("取り下げる", "Withdraw")}
                 icon="Trash2"
-                prompt="この問い合わせを取り下げます。"
+                prompt={tr("この問い合わせを取り下げます。", "This withdraws the inquiry.")}
                 disabled={action.busy !== null}
                 onConfirm={() =>
                   void action.run("withdraw", async () => {
-                    await callTakt(rpc, projectId, "takt_withdraw_standalone_inquiry", { id: str(inquiry.id), reason: reason.trim() || "GUI から取り下げ" });
+                    await callTakt(rpc, projectId, "takt_withdraw_standalone_inquiry", { id: str(inquiry.id), reason: reason.trim() || tr("GUI から取り下げ", "Withdrawn from the GUI") });
                     setWithdrawn((current) => [...current, str(inquiry.id)]);
                     onChanged();
                   })
@@ -211,19 +217,19 @@ export function GoalsPanel({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; p
   return (
     <>
       <div className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
-        ゴールは大きな目的で、マネージャーが複数のタスクに分けて進めます。ここで直接登録するか、マネージャーと相談して提案を作り、承認すると始まります。
+        {tr("ゴールは大きな目的で、マネージャーが複数のタスクに分けて進めます。ここで直接登録するか、マネージャーと相談して提案を作り、承認すると始まります。", "A goal is a large objective that the manager splits into several tasks. Register one directly here, or consult the manager to draft a proposal and approve it to start.")}
         <div className="mt-2 flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setView({ kind: "create" })}>
             <Icon name="Plus" className="size-3.5" />
-            ゴールを作る
+            {tr("ゴールを作る", "Create goal")}
           </Button>
           <Button size="sm" variant="outline" onClick={() => void action.run("manager", () => openTerminal("takt manager", ["takt", "manager"]))}>
             <Icon name="Terminal" className="size-3.5" />
-            マネージャーと相談（端末・AI）
+            {tr("マネージャーと相談（端末・AI）", "Consult the manager (terminal, AI)")}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => onChat("このプロジェクトでゴールにしたいことを相談させてください。", "ゴールの相談")}>
+          <Button size="sm" variant="outline" onClick={() => onChat(tr("このプロジェクトでゴールにしたいことを相談させてください。", "I'd like to discuss what I want to make a goal in this project."), tr("ゴールの相談", "Goal consultation"))}>
             <Icon name="MessageSquare" className="size-3.5" />
-            TAKT チャットで相談
+            {tr("TAKT チャットで相談", "Consult in TAKT chat")}
           </Button>
         </div>
       </div>
@@ -237,19 +243,19 @@ export function GoalsPanel({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; p
           <Select
             value={state}
             onChange={setState}
-            label="ゴールの状態"
+            label={tr("ゴールの状態", "Goal status")}
             options={[
-              { value: "open", label: "進行中" },
-              { value: "finished", label: "終了" },
-              { value: "all", label: "すべて" },
+              { value: "open", label: tr("進行中", "In progress") },
+              { value: "finished", label: tr("終了", "Finished") },
+              { value: "all", label: tr("すべて", "All") },
             ]}
           />
         }
       >
         {goals === null ? (
-          <EmptyState>読み込み中…</EmptyState>
+          <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
         ) : goals.length === 0 ? (
-          <EmptyState>ゴールはありません。</EmptyState>
+          <EmptyState>{tr("ゴールはありません。", "No goals.")}</EmptyState>
         ) : (
           <ul className="overflow-hidden rounded-lg border border-border bg-card">
             {goals.map((goal) => {
@@ -257,10 +263,10 @@ export function GoalsPanel({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; p
               return (
                 <li key={str(goal.id)} className="border-b border-border last:border-b-0">
                   <button type="button" onClick={() => setView({ kind: "goal", id: str(goal.id) })} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50">
-                    <Chip tone={str(goal.status) === "completed" ? "muted" : "ok"}>{GOAL_STATUS[str(goal.status)] ?? str(goal.status)}</Chip>
-                    {execution && execution !== "active" ? <Chip tone={execution === "aborted" ? "bad" : "warn"}>{execution === "paused" ? "一時停止" : "中止"}</Chip> : null}
+                    <Chip tone={str(goal.status) === "completed" ? "muted" : "ok"}>{goalStatus()[str(goal.status)] ?? str(goal.status)}</Chip>
+                    {execution && execution !== "active" ? <Chip tone={execution === "aborted" ? "bad" : "warn"}>{execution === "paused" ? tr("一時停止", "Paused") : tr("中止", "Aborted")}</Chip> : null}
                     <span className="min-w-0 flex-1 truncate font-medium">{firstLine(goal.objective) || str(goal.id)}</span>
-                    {Number(goal.pendingQuestionCount) > 0 ? <Chip tone="bad">質問 {str(goal.pendingQuestionCount)}</Chip> : null}
+                    {Number(goal.pendingQuestionCount) > 0 ? <Chip tone="bad">{tr("質問", "Questions")} {str(goal.pendingQuestionCount)}</Chip> : null}
                     <Icon name="ChevronRight" className="size-3.5 shrink-0 text-muted-foreground" />
                   </button>
                 </li>

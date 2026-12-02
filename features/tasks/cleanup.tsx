@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { tr } from "../../lib/i18n";
 import { callTakt, ErrorLine, errorText, STATUS_LABEL, type Rpc } from "../../lib/ui";
 import { ago } from "../director/work-ui";
 import { FixWithAI } from "../director/fix-ui";
@@ -34,8 +35,11 @@ export function TaktErrorWithFix({ rpc, projectId, error, what }: { rpc: Rpc; pr
       <FixWithAI
         rpc={rpc}
         projectId={projectId}
-        title={`${what}が TAKT のエラーで止まる`}
-        problem={`${what}で TAKT（takt-mcp）がエラーを返しました。\n\n${message}\n\n.takt/tasks.yaml に今の TAKT が読めない古い記録（古い項目名、もう無い .takt/tasks/<フォルダ> を指すタスクなど）が残っていることがよくあります。tasks.yaml を書き換える前に、git の状態を確かめ、何を消すか・直すかを説明して確認を取ってください。`}
+        title={tr(`${what}が TAKT のエラーで止まる`, `TAKT error while ${what}`)}
+        problem={tr(
+          `${what}で TAKT（takt-mcp）がエラーを返しました。\n\n${message}\n\n.takt/tasks.yaml に今の TAKT が読めない古い記録（古い項目名、もう無い .takt/tasks/<フォルダ> を指すタスクなど）が残っていることがよくあります。tasks.yaml を書き換える前に、git の状態を確かめ、何を消すか・直すかを説明して確認を取ってください。`,
+          `TAKT (takt-mcp) returned an error while ${what}.\n\n${message}\n\nThis often means .takt/tasks.yaml still holds old records the current TAKT cannot read (old field names, tasks that point to a .takt/tasks/<folder> that no longer exists, and so on). Before rewriting tasks.yaml, check the git state, explain what you would remove or fix, and ask for confirmation.`,
+        )}
       />
     </div>
   );
@@ -54,7 +58,7 @@ interface Selected {
   createdAt?: string;
 }
 
-const REASON = "bb-plugin-takt の「片付け」から（人が選んだ古いタスク）";
+const reason = () => tr("bb-plugin-takt の「片付け」から（人が選んだ古いタスク）", "From bb-plugin-takt Cleanup (old tasks picked by a person)");
 
 export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, onClose }: { rpc: Rpc; projectId: string; archived: Set<string>; onArchive: (names: string[], archived: boolean) => Promise<void>; onDeleted: () => void; onClose: () => void }) {
   const [statuses, setStatuses] = useState<Set<Cleanable>>(new Set(CLEANABLE));
@@ -82,7 +86,7 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
     if (!keepNotice) setNotice(null);
     setConfirmDelete(false);
     try {
-      const result = await callTakt<{ tasks?: Selected[] }>(rpc, projectId, "takt_cleanup_tasks", { statuses: [...statuses], reason: `${REASON}・確認のみ` });
+      const result = await callTakt<{ tasks?: Selected[] }>(rpc, projectId, "takt_cleanup_tasks", { statuses: [...statuses], reason: tr(`${reason()}・確認のみ`, `${reason()} (preview only)`) });
       const days = Number(olderThanDays);
       const cutoff = Number.isFinite(days) && days > 0 ? Date.now() - days * 86_400_000 : null;
       const list = (result.tasks ?? []).filter((task) => {
@@ -114,7 +118,7 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
     setError(null);
     try {
       await onArchive(picked.map((task) => task.name), true);
-      setNotice(`${picked.length} 件をアーカイブしました（一覧から隠しただけで、TAKT には残っています）。`);
+      setNotice(tr(`${picked.length} 件をアーカイブしました（一覧から隠しただけで、TAKT には残っています）。`, `Archived ${picked.length} ${picked.length === 1 ? "task" : "tasks"} (only hidden from this list; TAKT still keeps them).`));
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -134,7 +138,7 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
       const skipped: string[] = [];
       if (all) {
         // Everything with these states: one cleanup, as previewed.
-        await callTakt(rpc, projectId, "takt_cleanup_tasks", { statuses: [...statuses], reason: REASON, confirm: true });
+        await callTakt(rpc, projectId, "takt_cleanup_tasks", { statuses: [...statuses], reason: reason(), confirm: true });
         deleted = picked.length;
       } else {
         // A choice among them: one cleanup per task, narrowed by its state and branch.
@@ -147,11 +151,16 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
           const key = `${task.kind}:${task.branch}`;
           if (done.has(key)) continue;
           done.add(key);
-          await callTakt(rpc, projectId, "takt_cleanup_tasks", { statuses: [task.kind], branch: task.branch, reason: REASON, confirm: true });
+          await callTakt(rpc, projectId, "takt_cleanup_tasks", { statuses: [task.kind], branch: task.branch, reason: reason(), confirm: true });
           deleted += picked.filter((other) => other.kind === task.kind && other.branch === task.branch).length;
         }
       }
-      setNotice(`${deleted} 件を削除しました（作業用 clone とブランチも TAKT が片付けました）。${skipped.length > 0 ? ` ブランチのないタスクは個別に消せないため残しました: ${skipped.join("、")}（状態でまとめて消すか、アーカイブしてください）` : ""}`);
+      setNotice(
+        tr(
+          `${deleted} 件を削除しました（作業用 clone とブランチも TAKT が片付けました）。${skipped.length > 0 ? ` ブランチのないタスクは個別に消せないため残しました: ${skipped.join("、")}（状態でまとめて消すか、アーカイブしてください）` : ""}`,
+          `Deleted ${deleted} ${deleted === 1 ? "task" : "tasks"} (TAKT also cleaned up the working clones and branches).${skipped.length > 0 ? ` Tasks without a branch cannot be deleted one by one, so they were kept: ${skipped.join(", ")} (delete them together by state, or archive them).` : ""}`,
+        ),
+      );
       setConfirmDelete(false);
       onDeleted();
       writing.current = false;
@@ -167,7 +176,7 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
   return (
     <div className="mb-3 space-y-2 rounded-lg border border-border bg-card p-3 text-sm">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="font-medium">片付け</span>
+        <span className="font-medium">{tr("片付け", "Clean up tasks")}</span>
         {CLEANABLE.map((status) => (
           <label key={status} className="flex items-center gap-1.5 text-xs">
             <Checkbox
@@ -183,22 +192,25 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
           </label>
         ))}
         <label className="flex items-center gap-1.5 text-xs">
-          <input className="w-12 rounded border border-border bg-background px-1 py-0.5 text-right" value={olderThanDays} onChange={(event) => setOlderThanDays(event.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label="何日より前" />
-          日より前（空欄ですべて）
+          <input className="w-12 rounded border border-border bg-background px-1 py-0.5 text-right" value={olderThanDays} onChange={(event) => setOlderThanDays(event.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" aria-label={tr("何日より前", "Older than (days)")} />
+          {tr("日より前（空欄ですべて）", "days ago (leave empty for all)")}
         </label>
-        <Button size="sm" variant="ghost" disabled={statuses.size === 0 || busy !== null} onClick={() => void preview()} aria-label="対象を読み直す">
+        <Button size="sm" variant="ghost" disabled={statuses.size === 0 || busy !== null} onClick={() => void preview()} aria-label={tr("対象を読み直す", "Reload the list")}>
           <Icon name={busy === "preview" ? "Spinner" : "ArrowReloadHorizontal"} className={cn("size-3.5", busy === "preview" && "animate-spin")} />
         </Button>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={onClose}>
-          閉じる
+          {tr("閉じる", "Close")}
         </Button>
       </div>
       <p className="text-[11px] text-muted-foreground">
-        アーカイブはこの一覧から隠すだけで、TAKT には残ります（「アーカイブ済みを表示」で戻せます）。削除は TAKT の片付け（takt_cleanup_tasks）で、タスクとその作業用 clone・ブランチを消します。実行中のタスクは対象になりません。
+        {tr(
+          "アーカイブはこの一覧から隠すだけで、TAKT には残ります（「アーカイブ済みを表示」で戻せます）。削除は TAKT の片付け（takt_cleanup_tasks）で、タスクとその作業用 clone・ブランチを消します。実行中のタスクは対象になりません。",
+          "Archiving only hides tasks from this list; TAKT keeps them (use \"Show archived\" to bring them back). Deleting uses TAKT's cleanup (takt_cleanup_tasks) and removes the task along with its working clone and branch. Running tasks are never included.",
+        )}
       </p>
       {found !== null ? (
         found.length === 0 ? (
-          <p className="text-xs text-muted-foreground">対象のタスクはありません。</p>
+          <p className="text-xs text-muted-foreground">{tr("対象のタスクはありません。", "No matching tasks.")}</p>
         ) : (
           <>
             <ul className="max-h-64 divide-y divide-border overflow-auto rounded-md border border-border">
@@ -217,32 +229,32 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
                   <span className="rounded bg-muted px-1">{STATUS_LABEL[task.kind] ?? task.kind}</span>
                   <span className="min-w-0 flex-1 truncate">{(task.summary ?? "").replace(/^#+\s*/, "").split("\n")[0] || task.name}</span>
                   <span className="shrink-0 text-muted-foreground">{task.name}</span>
-                  {archived.has(task.name) ? <span className="shrink-0 text-muted-foreground">アーカイブ済み</span> : null}
+                  {archived.has(task.name) ? <span className="shrink-0 text-muted-foreground">{tr("アーカイブ済み", "Archived")}</span> : null}
                   <span className="shrink-0 text-muted-foreground">{ago(task.completedAt ?? task.createdAt ?? null)}</span>
                 </li>
               ))}
             </ul>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground">{picked.length} / {found.length} 件を選択中</span>
+              <span className="text-xs text-muted-foreground">{tr(`${picked.length} / ${found.length} 件を選択中`, `${picked.length} / ${found.length} selected`)}</span>
               <Button size="sm" variant="outline" disabled={picked.length === 0 || busy !== null} onClick={() => void archive()}>
                 <Icon name="Archive" className="size-3.5" />
-                アーカイブ
+                {tr("アーカイブ", "Archive")}
               </Button>
               <Button size="sm" variant="destructive" disabled={picked.length === 0 || busy !== null} onClick={() => setConfirmDelete(true)}>
                 <Icon name="Trash2" className="size-3.5" />
-                {picked.length} 件を削除
+                {tr(`${picked.length} 件を削除`, `Delete ${picked.length} ${picked.length === 1 ? "task" : "tasks"}`)}
               </Button>
             </div>
             {confirmDelete ? (
               <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs">
                 <Icon name="AlertTriangle" className="size-3.5 text-destructive" />
-                <span className="flex-1 text-destructive">{picked.length} 件のタスクと、その作業用 clone・ブランチを TAKT から削除します。元に戻せません。</span>
+                <span className="flex-1 text-destructive">{tr(`${picked.length} 件のタスクと、その作業用 clone・ブランチを TAKT から削除します。元に戻せません。`, `This deletes ${picked.length} ${picked.length === 1 ? "task" : "tasks"} and their working clones and branches from TAKT. This cannot be undone.`)}</span>
                 <Button size="sm" variant="destructive" disabled={busy !== null} onClick={() => void remove()}>
                   {busy === "delete" ? <Icon name="Spinner" className="size-3.5 animate-spin" /> : null}
-                  削除する
+                  {tr("削除する", "Delete")}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
-                  やめる
+                  {tr("やめる", "Cancel")}
                 </Button>
               </div>
             ) : null}
@@ -250,7 +262,7 @@ export function CleanupPanel({ rpc, projectId, archived, onArchive, onDeleted, o
         )
       ) : null}
       {notice ? <p className="text-xs text-primary">{notice}</p> : null}
-      <TaktErrorWithFix rpc={rpc} projectId={projectId} error={error} what="タスクの片付け" />
+      <TaktErrorWithFix rpc={rpc} projectId={projectId} error={error} what={tr("タスクの片付け", "cleaning up tasks")} />
     </div>
   );
 }

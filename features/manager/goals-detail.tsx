@@ -11,22 +11,24 @@ import {
 } from "../../lib/ui";
 import { Chip, ConfirmButton, Field, Pre, resultText, shortSha, SubTabs } from "./parts";
 import { useAgentChat } from "../director/ui";
+import { tr } from "../../lib/i18n";
+import { lang } from "../../lib/lang";
 
 export type GoalCall = (tool: TaktTool, args?: Json) => Promise<Json>;
 type Act = (name: string, fn: () => Promise<unknown>) => Promise<unknown>;
 
-const GOAL_STATUS: Record<string, string> = { created: "進行中", awaiting_merge: "マージ待ち", completed: "完了" };
-const EXECUTION_STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "muted" }> = {
-  active: { label: "稼働中", tone: "ok" },
-  paused: { label: "一時停止", tone: "warn" },
-  aborted: { label: "中止", tone: "bad" },
-};
-const INTEGRATION: Record<string, { label: string; tone: "ok" | "warn" | "muted" }> = {
-  integrated: { label: "取り込み済み", tone: "ok" },
-  not_integrated: { label: "未取り込み", tone: "warn" },
-  direct_push: { label: "PR に直接 push", tone: "muted" },
-  unknown: { label: "取り込み状況不明", tone: "muted" },
-};
+const goalStatus = (): Record<string, string> => ({ created: tr("進行中", "In progress"), awaiting_merge: tr("マージ待ち", "Awaiting merge"), completed: tr("完了", "Completed") });
+const executionStatus = (): Record<string, { label: string; tone: "ok" | "warn" | "bad" | "muted" }> => ({
+  active: { label: tr("稼働中", "Active"), tone: "ok" },
+  paused: { label: tr("一時停止", "Paused"), tone: "warn" },
+  aborted: { label: tr("中止", "Aborted"), tone: "bad" },
+});
+const integrationStatus = (): Record<string, { label: string; tone: "ok" | "warn" | "muted" }> => ({
+  integrated: { label: tr("取り込み済み", "Integrated"), tone: "ok" },
+  not_integrated: { label: tr("未取り込み", "Not integrated"), tone: "warn" },
+  direct_push: { label: tr("PR に直接 push", "Pushed directly to the PR"), tone: "muted" },
+  unknown: { label: tr("取り込み状況不明", "Integration status unknown"), tone: "muted" },
+});
 
 /** Read a saved goal text field (objective, ...) in slices. */
 async function readGoalText(call: GoalCall, path: string): Promise<string> {
@@ -80,7 +82,7 @@ function CompleteForm({ goal, call, act, busy, onResult }: { goal: Json; call: G
     return (
       <Button size="sm" onClick={() => setOpen(true)}>
         <Icon name="GitPullRequest" className="size-3.5" />
-        完了にする（PR を作成）
+        {tr("完了にする（PR を作成）", "Complete (create PR)")}
       </Button>
     );
   }
@@ -89,30 +91,34 @@ function CompleteForm({ goal, call, act, busy, onResult }: { goal: Json; call: G
   return (
     <div className="space-y-3 rounded-lg border border-border bg-background p-3">
       <p className="text-xs text-muted-foreground">
-        レビュー済みのゴールブランチを、統合先ブランチへの PR として公開します。受け入れ条件を満たした根拠と、人が確認する手順が必要です。
+        {tr("レビュー済みのゴールブランチを、統合先ブランチへの PR として公開します。受け入れ条件を満たした根拠と、人が確認する手順が必要です。", "Publishes the reviewed goal branch as a PR to the integration branch. It needs the evidence that the acceptance criteria are met and the steps a human should check.")}
       </p>
       <div className="text-xs">
-        対象: <code>{str(goal.branch)}</code> の先頭 <code>{shortSha(sha) || "…"}</code>（変更 {files.length} ファイル）
+        {lang() === "ja" ? (
+          <>対象: <code>{str(goal.branch)}</code> の先頭 <code>{shortSha(sha) || "…"}</code>（変更 {files.length} ファイル）</>
+        ) : (
+          <>Target: tip <code>{shortSha(sha) || "…"}</code> of <code>{str(goal.branch)}</code> ({files.length} file{files.length === 1 ? "" : "s"} changed)</>
+        )}
       </div>
       {criteria.length > 0 ? (
         <Button size="sm" variant="outline" onClick={() => setSummary(criteria.map((criterion) => `- ${criterion}: `).join("\n"))}>
-          受け入れ条件から下書き
+          {tr("受け入れ条件から下書き", "Draft from acceptance criteria")}
         </Button>
       ) : null}
-      <Field label="満たした受け入れ条件と根拠">
+      <Field label={tr("満たした受け入れ条件と根拠", "Acceptance criteria met and evidence")}>
         <Textarea rows={5} value={summary} onChange={(event) => setSummary(event.target.value)} />
       </Field>
-      <Field label="人が確認する手順" hint="PR の説明に記載されます">
+      <Field label={tr("人が確認する手順", "Steps for a human to check")} hint={tr("PR の説明に記載されます", "Included in the PR description")}>
         <Textarea rows={3} value={humanChecks} onChange={(event) => setHumanChecks(event.target.value)} />
       </Field>
       <ErrorLine error={error} />
       <div className="flex flex-wrap gap-2">
         <ConfirmButton
-          label="PR を作成"
+          label={tr("PR を作成", "Create PR")}
           icon="GitPullRequest"
           variant="default"
-          prompt={`ゴールブランチ ${shortSha(sha)} を ${str(goal.integrationBranch)} への PR として GitHub に公開します。`}
-          confirmLabel="PR を作成"
+          prompt={tr(`ゴールブランチ ${shortSha(sha)} を ${str(goal.integrationBranch)} への PR として GitHub に公開します。`, `Publishes goal branch ${shortSha(sha)} on GitHub as a PR to ${str(goal.integrationBranch)}.`)}
+          confirmLabel={tr("PR を作成", "Create PR")}
           disabled={busy || sha === "" || summary.trim() === "" || humanChecks.trim() === ""}
           onConfirm={() =>
             void act("complete", async () => {
@@ -122,7 +128,7 @@ function CompleteForm({ goal, call, act, busy, onResult }: { goal: Json; call: G
           }
         />
         <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
-          閉じる
+          {tr("閉じる", "Close")}
         </Button>
       </div>
     </div>
@@ -156,25 +162,34 @@ function Overview({ goal, relation, call, act, busy, onResult }: { goal: Json; r
       <div className="rounded border border-border bg-background p-2">
         <Markdown content={objective ?? str(goal.objective)} />
       </div>
-      <Bullets title="受け入れ条件" items={criteria} />
-      <Bullets title="制約" items={constraints} />
-      <Bullets title="対象外" items={outOfScope} />
+      <Bullets title={tr("受け入れ条件", "Acceptance criteria")} items={criteria} />
+      <Bullets title={tr("制約", "Constraints")} items={constraints} />
+      <Bullets title={tr("対象外", "Out of scope")} items={outOfScope} />
 
       {relation ? (
         <div className="text-xs text-muted-foreground">
-          ゴールブランチ <code>{str(relation.goalBranch)}</code> は <code>{str(relation.targetBranch)}</code> より {str(relation.ahead)} コミット先行
-          {relation.included === true ? "（統合先に取り込み済み）" : ""}。
+          {lang() === "ja" ? (
+            <>
+              ゴールブランチ <code>{str(relation.goalBranch)}</code> は <code>{str(relation.targetBranch)}</code> より {str(relation.ahead)} コミット先行
+              {relation.included === true ? "（統合先に取り込み済み）" : ""}。
+            </>
+          ) : (
+            <>
+              Goal branch <code>{str(relation.goalBranch)}</code> is {str(relation.ahead)} commit{str(relation.ahead) === "1" ? "" : "s"} ahead of <code>{str(relation.targetBranch)}</code>
+              {relation.included === true ? " (already integrated into the target)" : ""}.
+            </>
+          )}
         </div>
       ) : null}
 
       <div className="space-y-2 rounded-lg border border-border bg-background p-3">
-        <div className="text-xs font-medium text-muted-foreground">仕上げ</div>
+        <div className="text-xs font-medium text-muted-foreground">{tr("仕上げ", "Finish")}</div>
         {status === "created" && !aborted ? <CompleteForm goal={{ ...goal, __criteria: criteria ?? [] }} call={call} act={act} busy={busy} onResult={onResult} /> : null}
-        {status === "created" && aborted ? <p className="text-xs text-muted-foreground">中止されたゴールです。</p> : null}
+        {status === "created" && aborted ? <p className="text-xs text-muted-foreground">{tr("中止されたゴールです。", "This goal was aborted.")}</p> : null}
         {status !== "created" && completion ? (
           <div className="space-y-1 text-xs">
             <div className="text-muted-foreground">
-              完了の記録: {str(completion.goalBranch)} {shortSha(completion.goalSha)} · {str((completion.changeSummary as Json | undefined)?.filesChanged)} ファイル
+              {tr("完了の記録", "Completion record")}: {str(completion.goalBranch)} {shortSha(completion.goalSha)} · {str((completion.changeSummary as Json | undefined)?.filesChanged)} {tr("ファイル", "files")}
             </div>
             <Markdown content={str(completion.summary)} />
           </div>
@@ -186,13 +201,13 @@ function Overview({ goal, relation, call, act, busy, onResult }: { goal: Json; r
               {pullRequest.state ? ` ${str(pullRequest.state)}` : ""}
             </Chip>
             <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => navigate.openUrl(str(pullRequest.url))}>
-              GitHub で開く
+              {tr("GitHub で開く", "Open on GitHub")}
             </button>
           </div>
         ) : null}
         {status === "awaiting_merge" ? (
           <>
-            <p className="text-xs text-muted-foreground">PR の調整とマージは AI のタスクとして投入されます（プロバイダの利用料がかかります）。</p>
+            <p className="text-xs text-muted-foreground">{tr("PR の調整とマージは AI のタスクとして投入されます（プロバイダの利用料がかかります）。", "PR preparation and merging are queued as AI tasks (provider usage fees apply).")}</p>
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -200,23 +215,23 @@ function Overview({ goal, relation, call, act, busy, onResult }: { goal: Json; r
                 disabled={busy}
                 onClick={() => void act("check", async () => onResult(resultText(await call("takt_check_goal_completion"))))}
               >
-                PR の状態を確認
+                {tr("PR の状態を確認", "Check PR status")}
               </Button>
               {pullRequest ? (
                 <>
                   <ConfirmButton
-                    label="PR を調整する（マージはしない）"
+                    label={tr("PR を調整する（マージはしない）", "Prepare the PR (do not merge)")}
                     icon="GitPullRequest"
-                    prompt={`PR #${str(pullRequest.number)} を base ブランチに同期し、CI の完了を待ちます。マージはしません（マージは人が行います）。AI を使います。`}
+                    prompt={tr(`PR #${str(pullRequest.number)} を base ブランチに同期し、CI の完了を待ちます。マージはしません（マージは人が行います）。AI を使います。`, `Syncs PR #${str(pullRequest.number)} with the base branch and waits for CI to finish. It does not merge (a human merges). Uses AI.`)}
                     disabled={busy}
                     onConfirm={() => void act("pr-prepare", async () => onResult(resultText(await call("takt_merge_goal_pr", { prNumber: pullRequest.number, until: "prepare" }))))}
                   />
                   <ConfirmButton
-                    label="PR をマージ"
+                    label={tr("PR をマージ", "Merge PR")}
                     icon="GitMerge"
                     variant="destructive"
-                    prompt={`PR #${str(pullRequest.number)} を調整したうえで、${str(goal.integrationBranch)} にマージします。GitHub 上のブランチが変更されます。AI を使います。`}
-                    confirmLabel="マージする"
+                    prompt={tr(`PR #${str(pullRequest.number)} を調整したうえで、${str(goal.integrationBranch)} にマージします。GitHub 上のブランチが変更されます。AI を使います。`, `Prepares PR #${str(pullRequest.number)} and then merges it into ${str(goal.integrationBranch)}. Branches on GitHub will change. Uses AI.`)}
+                    confirmLabel={tr("マージする", "Merge")}
                     disabled={busy}
                     onConfirm={() => void act("pr-merge", async () => onResult(resultText(await call("takt_merge_goal_pr", { prNumber: pullRequest.number, until: "merge" }))))}
                   />
@@ -228,13 +243,13 @@ function Overview({ goal, relation, call, act, busy, onResult }: { goal: Json; r
         {status !== "created" ? (
           reopening ? (
             <div className="space-y-2">
-              <Field label="再開する理由">
+              <Field label={tr("再開する理由", "Reason for reopening")}>
                 <Input value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} />
               </Field>
               <div className="flex gap-2">
                 <ConfirmButton
-                  label="再開する"
-                  prompt="ゴールを進行中に戻します。完了の記録は残りますが、PR は自動では閉じません。"
+                  label={tr("再開する", "Reopen")}
+                  prompt={tr("ゴールを進行中に戻します。完了の記録は残りますが、PR は自動では閉じません。", "Returns the goal to in progress. The completion record stays, but the PR is not closed automatically.")}
                   disabled={busy || reopenReason.trim() === ""}
                   onConfirm={() =>
                     void act("reopen", async () => {
@@ -245,14 +260,14 @@ function Overview({ goal, relation, call, act, busy, onResult }: { goal: Json; r
                   }
                 />
                 <Button size="sm" variant="outline" onClick={() => setReopening(false)}>
-                  やめる
+                  {tr("やめる", "Cancel")}
                 </Button>
               </div>
             </div>
           ) : (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setReopening(true)}>
               <Icon name="RotateCcw" className="size-3.5" />
-              再開
+              {tr("再開", "Reopen")}
             </Button>
           )
         ) : null}
@@ -260,12 +275,12 @@ function Overview({ goal, relation, call, act, busy, onResult }: { goal: Json; r
 
       {status !== "completed" ? (
         <details className="rounded-lg border border-border bg-background p-3">
-          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">統合先ブランチを変更</summary>
+          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">{tr("統合先ブランチを変更", "Change integration branch")}</summary>
           <div className="mt-2 space-y-2">
-            <Field label={`統合先ブランチ（現在: ${str(goal.integrationBranch)}）`}>
+            <Field label={tr(`統合先ブランチ（現在: ${str(goal.integrationBranch)}）`, `Integration branch (current: ${str(goal.integrationBranch)})`)}>
               <Input value={integration} onChange={(event) => setIntegration(event.target.value)} />
             </Field>
-            <Field label="理由">
+            <Field label={tr("理由", "Reason")}>
               <Input value={integrationReason} onChange={(event) => setIntegrationReason(event.target.value)} />
             </Field>
             <Button
@@ -274,7 +289,7 @@ function Overview({ goal, relation, call, act, busy, onResult }: { goal: Json; r
               disabled={busy || integration.trim() === "" || integrationReason.trim() === ""}
               onClick={() => void act("branches", async () => onResult(resultText(await call("takt_update_goal_branches", { integrationBranch: integration.trim(), reason: integrationReason.trim() }))))}
             >
-              変更
+              {tr("変更", "Change")}
             </Button>
           </div>
         </details>
@@ -304,20 +319,20 @@ function DiffView({ call, taskName, onReviewed }: { call: GoalCall; taskName?: s
   const files = (diff?.files as Json[] | undefined) ?? [];
   const open = (file: string) =>
     call("takt_get_goal_diff", { ...args, file }).then(
-      (result) => setPatch({ file, text: str(result.patch) || "（差分なし）" }),
+      (result) => setPatch({ file, text: str(result.patch) || tr("（差分なし）", "(no diff)") }),
       (cause) => setError(errorText(cause)),
     );
   return (
     <div className="space-y-2 text-xs">
       <ErrorLine error={error} />
-      {diff === null && error === null ? <span className="text-muted-foreground">読み込み中…</span> : null}
+      {diff === null && error === null ? <span className="text-muted-foreground">{tr("読み込み中…", "Loading…")}</span> : null}
       {diff ? (
         <div className="text-muted-foreground">
           {str(diff.sourceBranch)} {shortSha(diff.sourceSha)} ↔ {str(diff.comparisonBranch)} {shortSha(diff.comparisonSha)}
-          {diff.truncated === true ? "（一部のみ）" : ""}
+          {diff.truncated === true ? tr("（一部のみ）", " (partial)") : ""}
         </div>
       ) : null}
-      {diff && files.length === 0 ? <div className="text-muted-foreground">差分はありません。</div> : null}
+      {diff && files.length === 0 ? <div className="text-muted-foreground">{tr("差分はありません。", "No diff.")}</div> : null}
       <ul className="space-y-0.5">
         {files.map((file) => (
           <li key={str(file.path)}>
@@ -356,7 +371,7 @@ function HistoryView({ call, taskName }: { call: GoalCall; taskName?: string }) 
   return (
     <div className="space-y-1 text-xs">
       <ErrorLine error={error} />
-      {history === null && error === null ? <span className="text-muted-foreground">読み込み中…</span> : null}
+      {history === null && error === null ? <span className="text-muted-foreground">{tr("読み込み中…", "Loading…")}</span> : null}
       <ul className="space-y-0.5">
         {commits.map((commit) => (
           <li key={str(commit.sha)} className="flex gap-2">
@@ -379,7 +394,7 @@ function TaskRow({ task, call, act, busy, onResult }: { task: Json; call: GoalCa
   const name = str(task.name);
   const status = str(task.status);
   const integration = str(task.goalIntegration);
-  const chip = INTEGRATION[integration];
+  const chip = integrationStatus()[integration];
   const integrated = integration === "integrated";
   const togglePanel = (next: "diff" | "history" | "retry") => setPanel(panel === next ? null : next);
 
@@ -403,72 +418,72 @@ function TaskRow({ task, call, act, busy, onResult }: { task: Json; call: GoalCa
             {status === "completed" || status === "failed" || status === "exceeded" ? (
               <>
                 <Button size="sm" variant="outline" onClick={() => togglePanel("diff")}>
-                  変更を見る
+                  {tr("変更を見る", "View changes")}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => togglePanel("history")}>
-                  履歴
+                  {tr("履歴", "History")}
                 </Button>
               </>
             ) : null}
             {(status === "failed" || status === "exceeded") && task.mergeTask !== true ? (
               <>
                 <ConfirmButton
-                  label="そのまま再実行"
+                  label={tr("そのまま再実行", "Rerun as is")}
                   icon="RotateCcw"
-                  prompt="同じ指示で失敗したところから再実行します。AI を使います。"
+                  prompt={tr("同じ指示で失敗したところから再実行します。AI を使います。", "Reruns with the same instruction from where it failed. Uses AI.")}
                   disabled={busy}
                   onConfirm={() => void act(`requeue-${name}`, async () => onResult(resultText(await call("takt_requeue_goal_task", { taskName: name, ...(note.trim() !== "" ? { retryNote: note.trim() } : {}) }))))}
                 />
                 <Button size="sm" variant="outline" onClick={() => togglePanel("retry")}>
-                  指示を修正して再実行
+                  {tr("指示を修正して再実行", "Edit instruction and rerun")}
                 </Button>
               </>
             ) : null}
             {status === "completed" && integration === "not_integrated" && task.mergeTask !== true ? (
               <ConfirmButton
-                label="ゴールに取り込む"
+                label={tr("ゴールに取り込む", "Integrate into goal")}
                 icon="GitMerge"
-                prompt={reviewedSha ? `確認済みの結果 ${shortSha(reviewedSha)} をゴールブランチに取り込みます。` : "先に「変更を見る」で変更を確認してください。"}
-                confirmLabel="取り込む"
+                prompt={reviewedSha ? tr(`確認済みの結果 ${shortSha(reviewedSha)} をゴールブランチに取り込みます。`, `Integrates the reviewed result ${shortSha(reviewedSha)} into the goal branch.`) : tr("先に「変更を見る」で変更を確認してください。", "Review the changes first with \"View changes\".")}
+                confirmLabel={tr("取り込む", "Integrate")}
                 disabled={busy || reviewedSha === null}
                 onConfirm={() => void act(`merge-${name}`, async () => onResult(resultText(await call("takt_merge_goal_task", { taskName: name, expectedSha: reviewedSha }))))}
               />
             ) : null}
             {status === "running" && task.executionId ? (
               <ConfirmButton
-                label="停止"
+                label={tr("停止", "Stop")}
                 icon="Square"
                 variant="destructive"
-                prompt="実行中のタスクに停止を要求します。途中の結果は失敗として残ります。"
-                confirmLabel="停止する"
+                prompt={tr("実行中のタスクに停止を要求します。途中の結果は失敗として残ります。", "Requests the running task to stop. The partial result stays as failed.")}
+                confirmLabel={tr("停止する", "Stop")}
                 disabled={busy}
                 onConfirm={() => void act(`stop-${name}`, async () => onResult(resultText(await call("takt_stop_goal_task", { taskName: name, executionId: str(task.executionId) }))))}
               />
             ) : null}
             {status !== "running" ? (
               <ConfirmButton
-                label={status === "pending" ? "取り消す" : "削除"}
+                label={status === "pending" ? tr("取り消す", "Undo") : tr("削除", "Delete")}
                 icon="Trash2"
                 variant="destructive"
                 prompt={
                   status === "completed" && !integrated
-                    ? "この結果はまだゴールに取り込まれていません。削除すると worktree ごと失われます。"
+                    ? tr("この結果はまだゴールに取り込まれていません。削除すると worktree ごと失われます。", "This result has not been integrated into the goal yet. Deleting it loses the worktree with it.")
                     : status === "pending"
-                      ? "待機中のタスクを取り消します。"
-                      : "タスクと worktree を削除します。worktree 内の未コミットの変更は失われます。"
+                      ? tr("待機中のタスクを取り消します。", "Cancels the pending task.")
+                      : tr("タスクと worktree を削除します。worktree 内の未コミットの変更は失われます。", "Deletes the task and its worktree. Uncommitted changes in the worktree are lost.")
                 }
-                confirmLabel="削除する"
+                confirmLabel={tr("削除する", "Delete")}
                 disabled={busy}
                 onConfirm={() =>
                   void act(`remove-${name}`, async () =>
-                    onResult(resultText(await call("takt_remove_goal_task", { taskName: name, reason: reason.trim() || "GUI から削除", ...(status === "completed" && !integrated ? { discardUnmerged: true } : {}) }))),
+                    onResult(resultText(await call("takt_remove_goal_task", { taskName: name, reason: reason.trim() || tr("GUI から削除", "Deleted from the GUI"), ...(status === "completed" && !integrated ? { discardUnmerged: true } : {}) }))),
                   )
                 }
               />
             ) : null}
           </div>
           {status === "failed" || status === "exceeded" || status === "pending" || status === "completed" ? (
-            <Field label="メモ（再実行や削除の理由として記録します）">
+            <Field label={tr("メモ（再実行や削除の理由として記録します）", "Note (recorded as the reason for rerunning or deleting)")}>
               <Input
                 value={status === "failed" || status === "exceeded" ? note : reason}
                 onChange={(event) => {
@@ -482,12 +497,12 @@ function TaskRow({ task, call, act, busy, onResult }: { task: Json; call: GoalCa
           {panel === "history" ? <HistoryView call={call} taskName={name} /> : null}
           {panel === "retry" ? (
             <div className="space-y-2">
-              <Field label="修正した指示（この内容で置き換えます）">
+              <Field label={tr("修正した指示（この内容で置き換えます）", "Edited instruction (replaces the current one)")}>
                 <Textarea rows={4} value={instruction} onChange={(event) => setInstruction(event.target.value)} />
               </Field>
               <ConfirmButton
-                label="この指示で再実行"
-                prompt="指示を置き換えて再実行します。AI を使います。"
+                label={tr("この指示で再実行", "Rerun with this instruction")}
+                prompt={tr("指示を置き換えて再実行します。AI を使います。", "Replaces the instruction and reruns. Uses AI.")}
                 disabled={busy || instruction.trim() === ""}
                 onConfirm={() => void act(`retry-${name}`, async () => onResult(resultText(await call("takt_retry_goal_task", { taskName: name, task: instruction.trim() }))))}
               />
@@ -523,18 +538,18 @@ function AddTask({ rpc, projectId, call, act, busy, onResult }: { rpc: Rpc; proj
     return (
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
         <Icon name="Plus" className="size-3.5" />
-        タスクを追加
+        {tr("タスクを追加", "Add task")}
       </Button>
     );
   }
   const description = str(workflows.find((entry) => str(entry.name) === workflow)?.description);
   return (
     <div className="space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
-      <p className="text-xs text-muted-foreground">ゴールブランチで作業するタスクを投入します。自動実行が有効な場合は、すぐに AI が動きます（プロバイダの利用料がかかります）。</p>
-      <Field label="目的（ゴールの中でこの作業が担う役割）">
+      <p className="text-xs text-muted-foreground">{tr("ゴールブランチで作業するタスクを投入します。自動実行が有効な場合は、すぐに AI が動きます（プロバイダの利用料がかかります）。", "Queues a task that works on the goal branch. If auto-run is enabled, the AI starts right away (provider usage fees apply).")}</p>
+      <Field label={tr("目的（ゴールの中でこの作業が担う役割）", "Purpose (the role this work plays within the goal)")}>
         <Input value={purpose} onChange={(event) => setPurpose(event.target.value)} />
       </Field>
-      <Field label="指示" hint="この指示だけで作業できるように書いてください">
+      <Field label={tr("指示", "Instruction")} hint={tr("この指示だけで作業できるように書いてください", "Write it so the work can be done from this instruction alone")}>
         <Textarea rows={5} value={task} onChange={(event) => setTask(event.target.value)} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -543,17 +558,17 @@ function AddTask({ rpc, projectId, call, act, busy, onResult }: { rpc: Rpc; proj
         </Field>
         {assignments.length > 0 ? (
           <Field label="runtime assignment">
-            <Select value={assignment} onChange={setAssignment} label="runtime assignment" options={[{ value: "", label: "既定" }, ...assignments.map((entry) => ({ value: str(entry.name), label: str(entry.name) }))]} />
+            <Select value={assignment} onChange={setAssignment} label="runtime assignment" options={[{ value: "", label: tr("既定", "Default") }, ...assignments.map((entry) => ({ value: str(entry.name), label: str(entry.name) }))]} />
           </Field>
         ) : null}
       </div>
       <div className="flex gap-2">
         <ConfirmButton
-          label="投入する"
+          label={tr("投入する", "Queue")}
           icon="Play"
           variant="default"
-          prompt="タスクを投入します。自動実行が有効な場合は AI による実行が始まります。"
-          confirmLabel="投入する"
+          prompt={tr("タスクを投入します。自動実行が有効な場合は AI による実行が始まります。", "Queues the task. If auto-run is enabled, AI execution starts.")}
+          confirmLabel={tr("投入する", "Queue")}
           disabled={busy || purpose.trim() === "" || task.trim() === "" || workflow === ""}
           onConfirm={() =>
             void act("enqueue", async () => {
@@ -575,7 +590,7 @@ function AddTask({ rpc, projectId, call, act, busy, onResult }: { rpc: Rpc; proj
           }
         />
         <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
-          閉じる
+          {tr("閉じる", "Close")}
         </Button>
       </div>
     </div>
@@ -602,7 +617,7 @@ function Records({ rpc, projectId, goalId, call, act, busy, refreshKey }: { rpc:
       <ErrorLine error={error} />
       {notifications.length > 0 ? (
         <div>
-          <div className="mb-1 text-xs font-medium text-muted-foreground">通知</div>
+          <div className="mb-1 text-xs font-medium text-muted-foreground">{tr("通知", "Notifications")}</div>
           <ul className="space-y-1 text-xs">
             {notifications.map((entry, index) => (
               <li key={index} className="rounded border border-border bg-background p-2">
@@ -617,11 +632,11 @@ function Records({ rpc, projectId, goalId, call, act, busy, refreshKey }: { rpc:
         </div>
       ) : null}
       <div>
-        <div className="mb-1 text-xs font-medium text-muted-foreground">作業記録</div>
+        <div className="mb-1 text-xs font-medium text-muted-foreground">{tr("作業記録", "Work log")}</div>
         {workLog === null ? (
-          <EmptyState>読み込み中…</EmptyState>
+          <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
         ) : workLog.length === 0 ? (
-          <EmptyState>作業記録はありません。</EmptyState>
+          <EmptyState>{tr("作業記録はありません。", "No work log entries.")}</EmptyState>
         ) : (
           <ul className="space-y-1 text-xs">
             {workLog.map((entry, index) => (
@@ -635,7 +650,7 @@ function Records({ rpc, projectId, goalId, call, act, busy, refreshKey }: { rpc:
         )}
       </div>
       <div className="space-y-2">
-        <Field label="メモを残す">
+        <Field label={tr("メモを残す", "Leave a note")}>
           <Textarea rows={2} value={memo} onChange={(event) => setMemo(event.target.value)} />
         </Field>
         <Button
@@ -650,7 +665,7 @@ function Records({ rpc, projectId, goalId, call, act, busy, refreshKey }: { rpc:
             })
           }
         >
-          記録する
+          {tr("記録する", "Record")}
         </Button>
       </div>
     </div>
@@ -685,7 +700,7 @@ function Questions({ rpc, projectId, goalId, call, act, busy, refreshKey, onChan
   return (
     <div className="space-y-3 text-sm">
       <ErrorLine error={error} />
-      {questions !== null && pending.length === 0 ? <EmptyState>未回答の質問はありません。</EmptyState> : null}
+      {questions !== null && pending.length === 0 ? <EmptyState>{tr("未回答の質問はありません。", "No unanswered questions.")}</EmptyState> : null}
       {pending.map((question) => {
         const id = str(question.id);
         const kind = str(question.kind);
@@ -695,7 +710,7 @@ function Questions({ rpc, projectId, goalId, call, act, busy, refreshKey, onChan
         return (
           <div key={id} className="space-y-2 rounded border border-border bg-background p-3">
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-              <Chip>{kind === "operation_request" ? "作業の依頼" : kind === "approval" ? "承認" : "質問"}</Chip>
+              <Chip>{kind === "operation_request" ? tr("作業の依頼", "Work request") : kind === "approval" ? tr("承認", "Approval") : tr("質問", "Question")}</Chip>
               {question.questionType ? <span>{str(question.questionType)}</span> : null}
               <span>{formatTime(question.createdAt)}</span>
             </div>
@@ -712,12 +727,12 @@ function Questions({ rpc, projectId, goalId, call, act, busy, refreshKey, onChan
                   })
                 }
               >
-                全文を表示
+                {tr("全文を表示", "Show full text")}
               </Button>
             ) : null}
-            {question.recommendation ? <p className="text-xs text-muted-foreground">おすすめ: {str(question.recommendation)}</p> : null}
+            {question.recommendation ? <p className="text-xs text-muted-foreground">{tr("おすすめ", "Recommended")}: {str(question.recommendation)}</p> : null}
             {kind === "approval" ? (
-              <p className="text-xs text-muted-foreground">承認の質問はマネージャーの画面（Ctrl+R）で回答します。</p>
+              <p className="text-xs text-muted-foreground">{tr("承認の質問はマネージャーの画面（Ctrl+R）で回答します。", "Answer approval questions in the manager screen (Ctrl+R).")}</p>
             ) : (
               <>
                 {options.length > 0 ? (
@@ -736,32 +751,32 @@ function Questions({ rpc, projectId, goalId, call, act, busy, refreshKey, onChan
                     if (kind === "question" && text.trim() !== "") void send(id, { text: text.trim() });
                   }}
                 >
-                  <Input value={text} onChange={(event) => setAnswers({ ...answers, [id]: event.target.value })} placeholder={kind === "operation_request" ? "結果のメモ（任意）" : "回答を入力"} aria-label="回答" />
+                  <Input value={text} onChange={(event) => setAnswers({ ...answers, [id]: event.target.value })} placeholder={kind === "operation_request" ? tr("結果のメモ（任意）", "Note on the result (optional)") : tr("回答を入力", "Enter an answer")} aria-label={tr("回答", "Answer")} />
                   {kind === "operation_request" ? (
                     <>
                       <Button type="button" size="sm" disabled={busy} onClick={() => void send(id, { report: "completed", text })}>
-                        完了した
+                        {tr("完了した", "Done")}
                       </Button>
                       <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void send(id, { report: "unable", text })}>
-                        できなかった
+                        {tr("できなかった", "Could not do it")}
                       </Button>
                     </>
                   ) : (
                     <Button type="submit" size="sm" disabled={busy || text.trim() === ""}>
-                      回答
+                      {tr("回答", "Answer")}
                     </Button>
                   )}
                 </form>
               </>
             )}
             <ConfirmButton
-              label="取り下げる"
+              label={tr("取り下げる", "Withdraw")}
               icon="Trash2"
-              prompt="この質問を取り下げます（不要になった場合）。"
+              prompt={tr("この質問を取り下げます（不要になった場合）。", "Withdraws this question (if it is no longer needed).")}
               disabled={busy}
               onConfirm={() =>
                 void act(`withdraw-${id}`, async () => {
-                  await call("takt_withdraw_goal_question", { questionId: id, reason: text.trim() || "GUI から取り下げ" });
+                  await call("takt_withdraw_goal_question", { questionId: id, reason: text.trim() || tr("GUI から取り下げ", "Withdrawn from the GUI") });
                   setHandled((current) => [...current, id]);
                   load();
                   onChanged();
@@ -773,18 +788,18 @@ function Questions({ rpc, projectId, goalId, call, act, busy, refreshKey, onChan
       })}
       {settled.length > 0 ? (
         <details>
-          <summary className="cursor-pointer text-xs text-muted-foreground">回答済み・取り下げ済み（{settled.length}）</summary>
+          <summary className="cursor-pointer text-xs text-muted-foreground">{tr(`回答済み・取り下げ済み（${settled.length}）`, `Answered / withdrawn (${settled.length})`)}</summary>
           <ul className="mt-2 space-y-1 text-xs">
             {settled.map((question) => (
               <li key={str(question.id)} className="rounded border border-border bg-background p-2">
                 <div className="text-muted-foreground">
-                  {str(question.status) === "answered" ? "回答済み" : "取り下げ"} · {firstLine(question.body)}
+                  {str(question.status) === "answered" ? tr("回答済み", "Answered") : tr("取り下げ", "Withdrawn")} · {firstLine(question.body)}
                 </div>
                 {(question.answer as Json | undefined)?.text ? (
                   <div className="mt-0.5">
                     → {str((question.answer as Json).text)}
                     {(question.answer as Json).answeredBy ? (
-                      <span className="ml-1.5 text-muted-foreground">（{str((question.answer as Json).answeredBy) === "director" ? "ディレクターが回答" : "あなたが回答"}）</span>
+                      <span className="ml-1.5 text-muted-foreground">{str((question.answer as Json).answeredBy) === "director" ? tr("（ディレクターが回答）", "(answered by the director)") : tr("（あなたが回答）", "(answered by you)")}</span>
                     ) : null}
                   </div>
                 ) : null}
@@ -821,30 +836,39 @@ function QuestionRoute({ rpc, projectId, goal, goalId }: { rpc: Rpc; projectId: 
     if (!root) return;
     const objective = firstLine(goal.objective);
     const text = toDirector
-      ? `${root} のゴール「${objective}」（${goalId}）はお任せします。通常の質問には今後ディレクターが回答してください。`
-      : `${root} のゴール「${objective}」（${goalId}）は自分で対応します。今後の質問は私に回してください。`;
-    if (!window.confirm(`${toDirector ? "このゴールの通常の質問をディレクターに任せます（権限の許可、取り消せない操作、合意内容の変更などは引き続きあなたに届きます）。" : "このゴールの質問を、あなたが回答する設定に戻します。"}\n\nディレクターに次のメッセージを送ります（AI を使います）:\n\n${text}`)) return;
+      ? tr(
+          `${root} のゴール「${objective}」（${goalId}）はお任せします。通常の質問には今後ディレクターが回答してください。`,
+          `I leave the goal "${objective}" (${goalId}) in ${root} to you. From now on, the director should answer its routine questions.`,
+        )
+      : tr(
+          `${root} のゴール「${objective}」（${goalId}）は自分で対応します。今後の質問は私に回してください。`,
+          `I will handle the goal "${objective}" (${goalId}) in ${root} myself. Please route its questions to me from now on.`,
+        );
+    const head = toDirector
+      ? tr("このゴールの通常の質問をディレクターに任せます（権限の許可、取り消せない操作、合意内容の変更などは引き続きあなたに届きます）。", "Routine questions for this goal will be left to the director (permission grants, irreversible operations, changes to agreed content and the like will still come to you).")
+      : tr("このゴールの質問を、あなたが回答する設定に戻します。", "Questions for this goal will go back to being answered by you.");
+    if (!window.confirm(`${head}\n\n${tr("ディレクターに次のメッセージを送ります（AI を使います）:", "This sends the following message to the director (uses AI):")}\n\n${text}`)) return;
     void run("route", async () => {
       setNotice(null);
       const result = await rpc.call("director_tell", { projectId, text });
       if (!result.accepted) setError(result.message);
-      else setNotice("ディレクターに送りました。返事は TAKT Director のチャットに届きます。");
+      else setNotice(tr("ディレクターに送りました。返事は TAKT Director のチャットに届きます。", "Sent to the director. The reply will arrive in the TAKT Director chat."));
     });
   };
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-      <Chip tone="muted">{origin === "director" ? "ディレクターが作成" : "マネージャーが作成"}</Chip>
-      <Chip tone={route === "director" ? "ok" : "muted"}>質問の担当: {route === "director" ? "ディレクター" : "あなた"}</Chip>
+      <Chip tone="muted">{origin === "director" ? tr("ディレクターが作成", "Created by the director") : tr("マネージャーが作成", "Created by the manager")}</Chip>
+      <Chip tone={route === "director" ? "ok" : "muted"}>{tr("質問の担当", "Question owner")}: {route === "director" ? tr("ディレクター", "Director") : tr("あなた", "You")}</Chip>
       {!finished ? (
         <Button size="sm" variant="ghost" disabled={busy !== null || !root} onClick={switchRoute}>
-          {toDirector ? "質問をディレクターに任せる" : "質問に自分で回答する"}
+          {toDirector ? tr("質問をディレクターに任せる", "Leave questions to the director") : tr("質問に自分で回答する", "Answer questions myself")}
         </Button>
       ) : null}
       {notice ? (
         <>
           <span className="text-muted-foreground">{notice}</span>
           <Button size="sm" variant="outline" onClick={() => chat.open("director", projectId)}>
-            ディレクターを開く
+            {tr("ディレクターを開く", "Open director")}
           </Button>
         </>
       ) : null}
@@ -896,14 +920,14 @@ export function GoalDetail({ rpc, projectId, goalId, refreshKey, onBack, onChang
       <>
         <Button size="sm" variant="outline" onClick={onBack}>
           <Icon name="ChevronRight" className="size-3.5 rotate-180" />
-          ゴール一覧
+          {tr("ゴール一覧", "Goal list")}
         </Button>
-        <div className="mt-3">{action.error ? <ErrorLine error={action.error} /> : <EmptyState>読み込み中…</EmptyState>}</div>
+        <div className="mt-3">{action.error ? <ErrorLine error={action.error} /> : <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>}</div>
       </>
     );
   }
   const status = str(goal.status);
-  const execution = EXECUTION_STATUS[str(goal.executionStatus)];
+  const execution = executionStatus()[str(goal.executionStatus)];
   const pendingQuestions = Number(goal.pendingQuestionCount) || 0;
   const completedTasks = (tasks ?? []).filter((task) => str(task.status) === "completed" && task.mergeTask !== true);
 
@@ -911,11 +935,11 @@ export function GoalDetail({ rpc, projectId, goalId, refreshKey, onBack, onChang
     <>
       <Button size="sm" variant="outline" onClick={onBack}>
         <Icon name="ChevronRight" className="size-3.5 rotate-180" />
-        ゴール一覧
+        {tr("ゴール一覧", "Goal list")}
       </Button>
       <div className="mt-3 rounded-lg border border-border bg-card p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Chip tone={status === "completed" ? "muted" : "ok"}>{GOAL_STATUS[status] ?? status}</Chip>
+          <Chip tone={status === "completed" ? "muted" : "ok"}>{goalStatus()[status] ?? status}</Chip>
           {execution ? <Chip tone={execution.tone}>{execution.label}</Chip> : null}
           <span className="min-w-0 flex-1 font-medium">{firstLine(goal.objective) || goalId}</span>
         </div>
@@ -929,11 +953,11 @@ export function GoalDetail({ rpc, projectId, goalId, refreshKey, onBack, onChang
           value={tab}
           onChange={setTab}
           items={[
-            { id: "overview", label: "概要" },
-            { id: "tasks", label: `タスク${tasks ? ` ${tasks.length}` : ""}` },
-            { id: "changes", label: "変更" },
-            { id: "records", label: "記録" },
-            { id: "questions", label: "質問", badge: pendingQuestions },
+            { id: "overview", label: tr("概要", "Overview") },
+            { id: "tasks", label: `${tr("タスク", "Tasks")}${tasks ? ` ${tasks.length}` : ""}` },
+            { id: "changes", label: tr("変更", "Changes") },
+            { id: "records", label: tr("記録", "Records") },
+            { id: "questions", label: tr("質問", "Questions"), badge: pendingQuestions },
           ]}
         />
       </div>
@@ -941,9 +965,9 @@ export function GoalDetail({ rpc, projectId, goalId, refreshKey, onBack, onChang
       {result ? (
         <div className="mt-2">
           <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
-            <span>結果</span>
+            <span>{tr("結果", "Result")}</span>
             <button type="button" className="hover:text-foreground" onClick={() => setResult(null)}>
-              閉じる
+              {tr("閉じる", "Close")}
             </button>
           </div>
           <Pre>{result}</Pre>
@@ -954,9 +978,9 @@ export function GoalDetail({ rpc, projectId, goalId, refreshKey, onBack, onChang
         {tab === "tasks" ? (
           <div className="space-y-3">
             {tasks === null ? (
-              <EmptyState>読み込み中…</EmptyState>
+              <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
             ) : tasks.length === 0 ? (
-              <EmptyState>このゴールのタスクはありません。</EmptyState>
+              <EmptyState>{tr("このゴールのタスクはありません。", "This goal has no tasks.")}</EmptyState>
             ) : (
               <ul className="overflow-hidden rounded-lg border border-border bg-card">
                 {tasks.map((task) => (
@@ -973,16 +997,16 @@ export function GoalDetail({ rpc, projectId, goalId, refreshKey, onBack, onChang
               <Select
                 value={diffTask}
                 onChange={setDiffTask}
-                label="見る対象"
-                options={[{ value: "", label: "ゴール全体（統合先との差）" }, ...completedTasks.map((task) => ({ value: str(task.name), label: `タスク: ${str(task.summary) || str(task.name)}` }))]}
+                label={tr("見る対象", "View")}
+                options={[{ value: "", label: tr("ゴール全体（統合先との差）", "Whole goal (difference from the target)") }, ...completedTasks.map((task) => ({ value: str(task.name), label: `${tr("タスク", "Task")}: ${str(task.summary) || str(task.name)}` }))]}
               />
             </div>
-            <Section title="差分">
+            <Section title={tr("差分", "Diff")}>
               <div className="rounded-lg border border-border bg-card p-3">
                 <DiffView key={diffTask} call={call} taskName={diffTask || undefined} />
               </div>
             </Section>
-            <Section title="履歴">
+            <Section title={tr("履歴", "History")}>
               <div className="rounded-lg border border-border bg-card p-3">
                 <HistoryView key={diffTask} call={call} taskName={diffTask || undefined} />
               </div>

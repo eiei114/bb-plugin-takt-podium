@@ -152,7 +152,7 @@ function startMcp(cwd: string): McpServer {
   server.ready = mcpRequest(server, "initialize", {
     protocolVersion: "2025-06-18",
     capabilities: {},
-    clientInfo: { name: "bb-plugin-takt", version: "0.1.0" },
+    clientInfo: { name: "bb-plugin-takt", version: "0.2.0" },
   }).then(() => {
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
   });

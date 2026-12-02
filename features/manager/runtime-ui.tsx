@@ -6,6 +6,8 @@ import { Icon } from "@/components/ui/icon";
 import type { DaemonStatus } from "./contract";
 import { ErrorLine, errorText, formatTime, Section, useAction, type Rpc } from "../../lib/ui";
 import { Chip, ConfirmButton, JobLog } from "./parts";
+import { tr } from "../../lib/i18n";
+import { lang } from "../../lib/lang";
 
 /**
  * Open `takt <subcommand>` in bb's terminal panel, scoped to the project
@@ -19,13 +21,13 @@ export function useOpenTerminal(rpc: Rpc, projectId: string) {
     async (title: string, argv: string[]) => {
       const { projects } = await rpc.call("projects_list");
       const project = projects.find((candidate) => candidate.id === projectId);
-      if (!project) throw new Error("プロジェクトのチェックアウトが見つかりません");
+      if (!project) throw new Error(tr("プロジェクトのチェックアウトが見つかりません", "Project checkout not found"));
       const scope = { kind: "host_path" as const, hostId: project.hostId, cwd: project.root };
       const { sessions } = await sdk.terminals.list({ scope });
       const existing = sessions.find((session) => session.title === title && (session.status === "running" || session.status === "starting"));
       const terminalId = existing?.id ?? (await sdk.terminals.create({ cols: 120, rows: 32, scope, start: { mode: "argv", argv }, title })).id;
       const opened = await navigate.experimental_openTerminal({ terminalId });
-      if (!opened) throw new Error("ターミナルを開けませんでした");
+      if (!opened) throw new Error(tr("ターミナルを開けませんでした", "Could not open the terminal"));
     },
     [rpc, projectId, sdk, navigate],
   );
@@ -37,14 +39,14 @@ function TuiCard({ title, command, description, cost, busy, onOpen }: { title: s
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{title}</span>
         <code className="text-xs text-muted-foreground">{command}</code>
-        <Chip tone="warn">AI を使います</Chip>
+        <Chip tone="warn">{tr("AI を使います", "Uses AI")}</Chip>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{description}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">{cost}</p>
       <div className="mt-2">
         <Button size="sm" variant="outline" disabled={busy} onClick={onOpen}>
           <Icon name="Terminal" className="size-3.5" />
-          ターミナルで開く
+          {tr("ターミナルで開く", "Open in terminal")}
         </Button>
       </div>
     </li>
@@ -95,37 +97,42 @@ export function RuntimePanel({ rpc, projectId, refreshKey }: { rpc: Rpc; project
       <Section title="manager daemon">
         <div className="rounded-lg border border-border bg-card p-3 text-sm">
           <p className="text-xs text-muted-foreground">
-            daemon は、マネージャーの会話・イベント・巡回を担うバックグラウンドプロセスです（マシンに1つ）。<code>takt manager</code> を開くと自動で起動し、使われなくなると停止します。常駐にすると、画面を閉じてもゴールの作業を続けます。
+            {tr("daemon は、マネージャーの会話・イベント・巡回を担うバックグラウンドプロセスです（マシンに1つ）。", "The daemon is a background process that handles the manager's conversations, events and patrols (one per machine). ")}
+            {lang() === "ja" ? (
+              <><code>takt manager</code> を開くと自動で起動し、使われなくなると停止します。常駐にすると、画面を閉じてもゴールの作業を続けます。</>
+            ) : (
+              <>It starts automatically when you open <code>takt manager</code> and stops when no longer used. Make it resident and it keeps working on goals even after you close the screen.</>
+            )}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {status === null ? (
-              <span className="text-xs text-muted-foreground">読み込み中…</span>
+              <span className="text-xs text-muted-foreground">{tr("読み込み中…", "Loading…")}</span>
             ) : status.running ? (
               <>
-                <Chip tone="ok">動作中</Chip>
-                <Chip>{status.resident ? "常駐" : "自動（使われなくなると停止）"}</Chip>
+                <Chip tone="ok">{tr("動作中", "Running")}</Chip>
+                <Chip>{status.resident ? tr("常駐", "Resident") : tr("自動（使われなくなると停止）", "Auto (stops when unused)")}</Chip>
                 <span className="text-xs text-muted-foreground">
                   pid {status.pid}
                   {status.version ? ` · v${status.version}` : ""}
-                  {status.startedAt ? ` · ${formatTime(status.startedAt)} から` : ""}
+                  {status.startedAt ? tr(` · ${formatTime(status.startedAt)} から`, ` · since ${formatTime(status.startedAt)}`) : ""}
                 </span>
               </>
             ) : (
-              <Chip>停止中</Chip>
+              <Chip>{tr("停止中", "Stopped")}</Chip>
             )}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {status && !status.running ? (
               <Button size="sm" disabled={action.busy !== null} onClick={start}>
                 <Icon name="Play" className="size-3.5" />
-                常駐で起動
+                {tr("常駐で起動", "Start as resident")}
               </Button>
             ) : null}
             {status?.running && !status.resident ? (
               <ConfirmButton
-                label="常駐にする（再起動）"
+                label={tr("常駐にする（再起動）", "Make resident (restart)")}
                 icon="ArrowReloadHorizontal"
-                prompt="現在の daemon を停止し、常駐モードで起動し直します。マネージャーの会話は daemon が保存しているため、再起動後も続きます。"
+                prompt={tr("現在の daemon を停止し、常駐モードで起動し直します。マネージャーの会話は daemon が保存しているため、再起動後も続きます。", "This stops the current daemon and starts it again in resident mode. The manager's conversations are saved by the daemon, so they continue after the restart.")}
                 disabled={action.busy !== null}
                 onConfirm={() =>
                   void action.run("restart", async () => {
@@ -140,11 +147,11 @@ export function RuntimePanel({ rpc, projectId, refreshKey }: { rpc: Rpc; project
             ) : null}
             {status?.running ? (
               <ConfirmButton
-                label="停止"
+                label={tr("停止", "Stop")}
                 icon="Square"
                 variant="destructive"
-                prompt="daemon を停止します。実行中のマネージャーの処理は中断され、次回の起動時に再開されます。タスクを実行中の takt run は停止しません。"
-                confirmLabel="停止する"
+                prompt={tr("daemon を停止します。実行中のマネージャーの処理は中断され、次回の起動時に再開されます。タスクを実行中の takt run は停止しません。", "This stops the daemon. Any manager work in progress is interrupted and resumes the next time it starts. A takt run that is executing a task is not stopped.")}
+                confirmLabel={tr("停止する", "Stop")}
                 disabled={action.busy !== null}
                 onConfirm={stop}
               />
@@ -154,33 +161,33 @@ export function RuntimePanel({ rpc, projectId, refreshKey }: { rpc: Rpc; project
           {output ? <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{output}</p> : null}
           {status && status.log.length > 0 ? (
             <details className="mt-2">
-              <summary className="cursor-pointer text-xs text-muted-foreground">起動ログ</summary>
+              <summary className="cursor-pointer text-xs text-muted-foreground">{tr("起動ログ", "Startup log")}</summary>
               <JobLog lines={status.log} />
             </details>
           ) : null}
         </div>
       </Section>
 
-      <Section title="会話を開く">
+      <Section title={tr("会話を開く", "Open a conversation")}>
         <ul className="space-y-2">
           <TuiCard
             title="manager"
             command="takt manager"
-            description="このプロジェクトのゴールを担当する対話役です。相談してゴールを作り（/make-goal）、タスクの投入・確認・統合まで進めます。"
-            cost="会話やイベントのたびに AI を呼び出し、タスクを自動で実行します（プロバイダの利用料がかかります）。実験的な機能です。"
+            description={tr("このプロジェクトのゴールを担当する対話役です。相談してゴールを作り（/make-goal）、タスクの投入・確認・統合まで進めます。", "The conversational agent in charge of this project's goals. Talk to it to create goals (/make-goal), and it carries on through queueing, checking and merging tasks.")}
+            cost={tr("会話やイベントのたびに AI を呼び出し、タスクを自動で実行します（プロバイダの利用料がかかります）。実験的な機能です。", "Calls AI on every conversation and event and runs tasks automatically (provider usage fees apply). Experimental.")}
             busy={action.busy !== null}
             onOpen={() => void open("takt manager", ["takt", "manager"])}
           />
           <TuiCard
             title="director"
             command="takt director"
-            description="すべてのマネージャーのゴールと未回答の質問を見渡す、上位の対話役です。あなたの確認が必要なゴールを知らせ、依頼を各マネージャーに伝えます。"
-            cost="会話のたびに AI を呼び出します（時間の経過だけでは動きません）。実験的な機能です。"
+            description={tr("すべてのマネージャーのゴールと未回答の質問を見渡す、上位の対話役です。あなたの確認が必要なゴールを知らせ、依頼を各マネージャーに伝えます。", "The higher-level conversational agent that oversees every manager's goals and unanswered questions. It tells you which goals need your attention and passes your requests on to each manager.")}
+            cost={tr("会話のたびに AI を呼び出します（時間の経過だけでは動きません）。実験的な機能です。", "Calls AI on every conversation (it does not act just because time passes). Experimental.")}
             busy={action.busy !== null}
             onOpen={() => void open("takt director", ["takt", "director"])}
           />
         </ul>
-        <p className="mt-2 text-[11px] text-muted-foreground">bb のターミナルパネルに、プロジェクトのチェックアウトで開きます。もう一度押すと同じ会話に戻ります。</p>
+        <p className="mt-2 text-[11px] text-muted-foreground">{tr("bb のターミナルパネルに、プロジェクトのチェックアウトで開きます。もう一度押すと同じ会話に戻ります。", "Opens in bb's terminal panel, in the project checkout. Click again to return to the same conversation.")}</p>
       </Section>
     </>
   );

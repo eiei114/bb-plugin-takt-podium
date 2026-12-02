@@ -7,6 +7,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { childEnv } from "../../lib/host-lib.js";
 import { ATTACH_EXTENSIONS, ATTACH_MAX_BYTES, type attachHostMethods } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 export const ATTACH_DIR = "bb-attachments";
 
@@ -25,21 +26,21 @@ function real(path: string): string | null {
 /** The checkout, or a TAKT clone of it (in a place TAKT puts clones). */
 function baseDir(cwd: string, worktreePath: string | undefined): string {
   const root = real(cwd);
-  if (!root) throw new Error(`チェックアウトがありません: ${cwd}`);
+  if (!root) throw new Error(tr(`チェックアウトがありません: ${cwd}`, `No checkout: ${cwd}`));
   if (!worktreePath) return root;
   const target = real(worktreePath);
-  if (!target || !statSync(target).isDirectory()) throw new Error(`作業ツリーがありません: ${worktreePath}`);
+  if (!target || !statSync(target).isDirectory()) throw new Error(tr(`作業ツリーがありません: ${worktreePath}`, `Worktree not found: ${worktreePath}`));
   if (target === root) return root;
   const configDir = process.env.TAKT_CONFIG_DIR || join(homedir(), ".takt");
   const bases = [join(dirname(root), "takt-worktrees"), join(root, ".takt", "worktrees"), join(configDir, "worktrees")].map((path) => real(path) ?? resolve(path));
-  if (!bases.some((base) => inside(target, base)) || !existsSync(join(target, ".git"))) throw new Error(`TAKT の作業ツリーではありません: ${worktreePath}`);
+  if (!bases.some((base) => inside(target, base)) || !existsSync(join(target, ".git"))) throw new Error(tr(`TAKT の作業ツリーではありません: ${worktreePath}`, `Not a TAKT worktree: ${worktreePath}`));
   return target;
 }
 
 function safeName(name: string): string {
   const plain = basename(name).normalize("NFC").replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^[._]+/, "");
   const extension = extname(plain).slice(1).toLowerCase();
-  if (!(ATTACH_EXTENSIONS as readonly string[]).includes(extension)) throw new Error(`添付できない種類のファイルです: ${name}（画像・動画・PDF のみ）`);
+  if (!(ATTACH_EXTENSIONS as readonly string[]).includes(extension)) throw new Error(tr(`添付できない種類のファイルです: ${name}（画像・動画・PDF のみ）`, `Cannot attach this type of file: ${name} (images, videos and PDFs only)`));
   const stem = plain.slice(0, plain.length - extension.length - 1).slice(0, 80) || "file";
   return `${stem}.${extension}`;
 }
@@ -71,7 +72,7 @@ export function attachHostHandlers(): HostHandlersFor<typeof attachHostMethods> 
     attachment_write: ({ cwd, worktreePath, uploadId, name, offset, data }) => {
       const base = baseDir(cwd, worktreePath);
       const chunk = Buffer.from(data, "base64");
-      if (offset + chunk.length > ATTACH_MAX_BYTES) throw new Error("ファイルが大きすぎます（1 GB まで）");
+      if (offset + chunk.length > ATTACH_MAX_BYTES) throw new Error(tr("ファイルが大きすぎます（1 GB まで）", "File is too large (1 GB max)"));
       // One folder per day (the id starts with the date), so old ones are easy to clear.
       const file = join(base, ".takt", ATTACH_DIR, uploadId.slice(0, 8), `${uploadId.slice(8)}-${safeName(name)}`);
       if (offset === 0) {
@@ -80,11 +81,11 @@ export function attachHostHandlers(): HostHandlersFor<typeof attachHostMethods> 
         writeFileSync(file, chunk);
         return { path: file, bytes: chunk.length };
       }
-      if (!existsSync(file)) throw new Error("アップロードの続きが見つかりません。もう一度添付してください");
+      if (!existsSync(file)) throw new Error(tr("アップロードの続きが見つかりません。もう一度添付してください", "The upload to resume was not found. Attach the file again"));
       const size = statSync(file).size;
       // The same chunk sent again (a retried call): already written.
       if (size === offset + chunk.length) return { path: file, bytes: size };
-      if (size !== offset) throw new Error("アップロードの順番が崩れました。もう一度添付してください");
+      if (size !== offset) throw new Error(tr("アップロードの順番が崩れました。もう一度添付してください", "The upload chunks arrived out of order. Attach the file again"));
       appendFileSync(file, chunk);
       return { path: file, bytes: offset + chunk.length };
     },

@@ -1,6 +1,7 @@
 // Panels opened from the task detail: requeue, instruct, edit instruction, diff, PR preview.
 import { useEffect, useState } from "react";
 import { Markdown } from "@get-bb/plugin-sdk/app";
+import { tr } from "../../lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -17,9 +18,9 @@ async function maybeStartRun(rpc: Rpc, projectId: string, startRun: boolean): Pr
   if (!startRun) return "";
   try {
     await rpc.call("runner_start", { projectId, mode: "run" });
-    return "takt run を開始しました。";
+    return tr("takt run を開始しました。", "Started takt run.");
   } catch (cause) {
-    return `takt run を開始できませんでした: ${errorText(cause)}`;
+    return tr(`takt run を開始できませんでした: ${errorText(cause)}`, `Could not start takt run: ${errorText(cause)}`);
   }
 }
 
@@ -27,7 +28,7 @@ function StartRunCheckbox({ checked, onChange }: { checked: boolean; onChange: (
   return (
     <label className="flex items-center gap-1.5 text-sm">
       <Checkbox checked={checked} onCheckedChange={(value) => onChange(value === true)} />
-      続けて takt run を開始する
+      {tr("続けて takt run を開始する", "Then start takt run")}
     </label>
   );
 }
@@ -94,20 +95,20 @@ export function RequeuePanel({
   };
 
   return (
-    <PanelFrame title="失敗したタスクを再投入" onClose={onClose}>
+    <PanelFrame title={tr("失敗したタスクを再投入", "Requeue a failed task")} onClose={onClose}>
       <p className="mb-2 text-xs text-muted-foreground">
-        会話なしで待機に戻します（AI は使いません）。続きから再開するか、選んだ位置からやり直せます。
+        {tr("会話なしで待機に戻します（AI は使いません）。続きから再開するか、選んだ位置からやり直せます。", "Puts it back in the queue without a conversation (no AI is used). Resume where it stopped, or start again from a position you choose.")}
       </p>
-      {options === null && action.error === null ? <p className="text-xs text-muted-foreground">開始位置を調べています…</p> : null}
+      {options === null && action.error === null ? <p className="text-xs text-muted-foreground">{tr("開始位置を調べています…", "Checking start positions…")}</p> : null}
       {options ? (
         <>
           <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            <span>ワークフロー: {options.workflow}</span>
-            {options.failedStep ? <span>失敗した位置: {options.failedStep}</span> : null}
+            <span>{tr("ワークフロー", "Workflow")}: {options.workflow}</span>
+            {options.failedStep ? <span>{tr("失敗した位置", "Failed at")}: {options.failedStep}</span> : null}
           </div>
           <label className="mb-2 flex flex-wrap items-center gap-2 text-sm">
             <Checkbox checked={otherWorkflow} onCheckedChange={(value) => setOtherWorkflow(value === true)} />
-            別のワークフローで再投入する
+            {tr("別のワークフローで再投入する", "Requeue with a different workflow")}
             {otherWorkflow ? <WorkflowPicker rpc={rpc} projectId={projectId} value={workflow} onChange={setWorkflow} /> : null}
           </label>
           {options.error ? (
@@ -117,7 +118,7 @@ export function RequeuePanel({
           ) : (
             <>
               {options.resumeFailureReason ? <p className="mb-2 text-xs text-muted-foreground">{options.resumeFailureReason}</p> : null}
-              <ul className="max-h-64 overflow-auto rounded border border-border" role="radiogroup" aria-label="開始位置">
+              <ul className="max-h-64 overflow-auto rounded border border-border" role="radiogroup" aria-label={tr("開始位置", "Start position")}>
                 {options.options.map((option) =>
                   option.selectable ? (
                     <li key={option.id} className="border-b border-border last:border-b-0">
@@ -130,7 +131,7 @@ export function RequeuePanel({
                           onChange={() => setSelected(option.id)}
                         />
                         <span className="min-w-0 whitespace-pre font-mono text-[11px]">{option.label}</span>
-                        {option.id === options.defaultId ? <span className="ml-auto shrink-0 text-[11px] text-primary">既定</span> : null}
+                        {option.id === options.defaultId ? <span className="ml-auto shrink-0 text-[11px] text-primary">{tr("既定", "Default")}</span> : null}
                       </label>
                     </li>
                   ) : (
@@ -148,8 +149,8 @@ export function RequeuePanel({
               rows={2}
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="追加の指示（任意）。次の実行にメモとして渡されます。画像・動画は貼り付け・ドロップでも添付できます"
-              aria-label="追加の指示"
+              placeholder={tr("追加の指示（任意）。次の実行にメモとして渡されます。画像・動画は貼り付け・ドロップでも添付できます", "Additional instructions (optional). Passed to the next run as a note. You can also attach images and videos by pasting or dropping them.")}
+              aria-label={tr("追加の指示", "Additional instructions")}
             />
             <AttachmentBar state={files} />
           </div>
@@ -157,7 +158,7 @@ export function RequeuePanel({
             <StartRunCheckbox checked={startRun} onChange={setStartRun} />
             <Button size="sm" disabled={action.busy !== null || selected === null || options.error !== null || files.uploading} onClick={submit}>
               <Icon name="RotateCcw" className="size-3.5" />
-              待機に戻す
+              {tr("待機に戻す", "Back to pending")}
             </Button>
           </div>
         </>
@@ -199,12 +200,12 @@ export function InstructPanel({
       onDone(started ? { ...result, output: [result.output, started].filter(Boolean).join("\n") } : result);
     });
   return (
-    <PanelFrame title="追加指示をつけて再実行" onClose={onClose}>
+    <PanelFrame title={tr("追加指示をつけて再実行", "Run again with extra instructions")} onClose={onClose}>
       <p className="mb-2 text-xs text-muted-foreground">
-        同じ作業ツリーの続きとして待機に戻し、ここに書いた指示を次の実行に渡します。この操作では AI を使いません（実行時に使います）。
+        {tr("同じ作業ツリーの続きとして待機に戻し、ここに書いた指示を次の実行に渡します。この操作では AI を使いません（実行時に使います）。", "Puts it back in the queue as a continuation of the same worktree and passes the instructions you write here to the next run. This action does not use AI (the run does).")}
       </p>
       <div {...files.zone}>
-        <Textarea value={text} onChange={(event) => setText(event.target.value)} rows={5} placeholder="追加の指示（例: エラー時のテストも書く）。画像・動画は貼り付け・ドロップでも添付できます" aria-label="追加指示" />
+        <Textarea value={text} onChange={(event) => setText(event.target.value)} rows={5} placeholder={tr("追加の指示（例: エラー時のテストも書く）。画像・動画は貼り付け・ドロップでも添付できます", "Additional instructions (e.g. also write tests for the error case). You can also attach images and videos by pasting or dropping them.")} aria-label={tr("追加指示", "Additional instructions")} />
         <AttachmentBar state={files} />
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -212,11 +213,11 @@ export function InstructPanel({
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={onThink}>
             <Icon name="MessageSquare" className="size-3.5" />
-            会話で考える
+            {tr("会話で考える", "Think it through in a thread")}
           </Button>
           <Button size="sm" disabled={action.busy !== null || instruction === "" || files.uploading} onClick={() => void submit()}>
             <Icon name="RotateCcw" className="size-3.5" />
-            待機に戻す
+            {tr("待機に戻す", "Back to pending")}
           </Button>
         </div>
       </div>
@@ -269,8 +270,8 @@ export function EditOrderPanel({
     });
 
   return (
-    <PanelFrame title="指示を編集" onClose={onClose}>
-      {text === null && action.error === null ? <p className="text-xs text-muted-foreground">読み込み中…</p> : null}
+    <PanelFrame title={tr("指示を編集", "Edit instructions")} onClose={onClose}>
+      {text === null && action.error === null ? <p className="text-xs text-muted-foreground">{tr("読み込み中…", "Loading…")}</p> : null}
       {note ? <p className="mb-2 text-xs text-muted-foreground">{note}</p> : null}
       {text !== null ? (
         <>
@@ -280,20 +281,20 @@ export function EditOrderPanel({
             rows={10}
             readOnly={!editable}
             className="font-mono text-[12px]"
-            aria-label="タスクの指示（order.md）"
+            aria-label={tr("タスクの指示（order.md）", "Task instructions (order.md)")}
           />
           {editable ? (
             <div className="mt-2 flex justify-end">
               <Button size="sm" disabled={action.busy !== null || text.trim() === "" || text === original} onClick={() => setConfirming(true)}>
                 <Icon name="Edit" className="size-3.5" />
-                保存
+                {tr("保存", "Save")}
               </Button>
             </div>
           ) : null}
           {confirming ? (
             <ConfirmBar
-              message="order.md を上書きします。元には戻せません。保存しますか？"
-              confirmLabel="上書き保存"
+              message={tr("order.md を上書きします。元には戻せません。保存しますか？", "This will overwrite order.md and cannot be undone. Save?")}
+              confirmLabel={tr("上書き保存", "Overwrite and save")}
               busy={action.busy !== null}
               onConfirm={() => void save()}
               onCancel={() => setConfirming(false)}
@@ -309,14 +310,14 @@ export function EditOrderPanel({
 // ---------------------------------------------------------------------------
 // Diff: file list, then one file's patch on demand
 
-const STATUS_LETTER: Record<string, { label: string; className: string }> = {
-  A: { label: "追加", className: "bg-primary/15 text-primary" },
-  M: { label: "変更", className: "bg-muted text-foreground" },
-  D: { label: "削除", className: "bg-destructive/15 text-destructive" },
-  R: { label: "改名", className: "bg-muted text-foreground" },
-  C: { label: "複製", className: "bg-muted text-foreground" },
-  T: { label: "型変更", className: "bg-muted text-foreground" },
-  "?": { label: "未追跡", className: "bg-primary/10 text-muted-foreground" },
+const STATUS_LETTER: Record<string, { readonly label: string; className: string }> = {
+  A: { get label() { return tr("追加", "Added"); }, className: "bg-primary/15 text-primary" },
+  M: { get label() { return tr("変更", "Modified"); }, className: "bg-muted text-foreground" },
+  D: { get label() { return tr("削除", "Deleted"); }, className: "bg-destructive/15 text-destructive" },
+  R: { get label() { return tr("改名", "Renamed"); }, className: "bg-muted text-foreground" },
+  C: { get label() { return tr("複製", "Copied"); }, className: "bg-muted text-foreground" },
+  T: { get label() { return tr("型変更", "Type changed"); }, className: "bg-muted text-foreground" },
+  "?": { get label() { return tr("未追跡", "Untracked"); }, className: "bg-primary/10 text-muted-foreground" },
 };
 
 function DiffRow({ rpc, projectId, task, file, uncommitted }: { rpc: Rpc; projectId: string; task: TaskItem; file: DiffFile; uncommitted: boolean }) {
@@ -353,9 +354,9 @@ function DiffRow({ rpc, projectId, task, file, uncommitted }: { rpc: Rpc; projec
       </button>
       {open ? (
         <div className="border-t border-border">
-          {action.busy ? <p className="p-2 text-xs text-muted-foreground">読み込み中…</p> : null}
+          {action.busy ? <p className="p-2 text-xs text-muted-foreground">{tr("読み込み中…", "Loading…")}</p> : null}
           {patch ? <PatchView patch={patch.text} /> : null}
-          {patch?.truncated ? <p className="px-2 pb-2 text-[11px] text-muted-foreground">長いため途中まで表示しています。</p> : null}
+          {patch?.truncated ? <p className="px-2 pb-2 text-[11px] text-muted-foreground">{tr("長いため途中まで表示しています。", "Too long, so only part of it is shown.")}</p> : null}
           <div className="px-2">
             <ErrorLine error={action.error} />
           </div>
@@ -374,14 +375,14 @@ export function DiffPanel({ rpc, projectId, task, onClose }: { rpc: Rpc; project
   const additions = diff?.files.reduce((sum, file) => sum + (file.additions ?? 0), 0) ?? 0;
   const deletions = diff?.files.reduce((sum, file) => sum + (file.deletions ?? 0), 0) ?? 0;
   return (
-    <PanelFrame title="差分" onClose={onClose}>
-      {diff === null && error === null ? <p className="text-xs text-muted-foreground">読み込み中…</p> : null}
+    <PanelFrame title={tr("差分", "Diff")} onClose={onClose}>
+      {diff === null && error === null ? <p className="text-xs text-muted-foreground">{tr("読み込み中…", "Loading…")}</p> : null}
       <ErrorLine error={error} />
       {diff ? (
         <>
           <p className="mb-2 text-xs text-muted-foreground">
-            {diff.base}...{diff.branch} · {diff.files.length} ファイル <span className="text-primary">+{additions}</span> <span className="text-destructive">-{deletions}</span>
-            {diff.source === "worktree" ? " · 作業ツリーから取得" : ""}
+            {diff.base}...{diff.branch} · {diff.files.length} {diff.files.length === 1 ? "file" : "files"} <span className="text-primary">+{additions}</span> <span className="text-destructive">-{deletions}</span>
+            {diff.source === "worktree" ? tr(" · 作業ツリーから取得", " · from the worktree") : ""}
           </p>
           {diff.note ? <p className="text-xs text-muted-foreground">{diff.note}</p> : null}
           {diff.files.length > 0 ? (
@@ -393,7 +394,7 @@ export function DiffPanel({ rpc, projectId, task, onClose }: { rpc: Rpc; project
           ) : null}
           {diff.uncommitted.length > 0 ? (
             <>
-              <p className="mb-1 mt-3 text-xs font-medium text-muted-foreground">作業ツリーの未コミットの変更（{diff.uncommitted.length}）</p>
+              <p className="mb-1 mt-3 text-xs font-medium text-muted-foreground">{tr(`作業ツリーの未コミットの変更（${diff.uncommitted.length}）`, `Uncommitted changes in the worktree (${diff.uncommitted.length})`)}</p>
               <ul className="overflow-hidden rounded border border-border">
                 {diff.uncommitted.map((file) => (
                   <DiffRow key={`u:${file.path}`} rpc={rpc} projectId={projectId} task={task} file={file} uncommitted />
@@ -431,10 +432,10 @@ export function PrPanel({
     rpc.call("pr_preview", { projectId, name: task.name, kind: task.status as TaskKindName }).then(setPreview, (cause) => setError(errorText(cause)));
   }, [rpc, projectId, task.name, task.status]);
   return (
-    <PanelFrame title="PR を作成" onClose={onClose}>
-      {preview === null && error === null ? <p className="text-xs text-muted-foreground">PR の内容を準備しています…</p> : null}
+    <PanelFrame title={tr("PR を作成", "Create PR")} onClose={onClose}>
+      {preview === null && error === null ? <p className="text-xs text-muted-foreground">{tr("PR の内容を準備しています…", "Preparing the PR…")}</p> : null}
       <ErrorLine error={error} />
-      {preview && !preview.supported ? <p className="text-sm text-muted-foreground">{preview.reason ?? "このタスクでは PR を作成できません"}</p> : null}
+      {preview && !preview.supported ? <p className="text-sm text-muted-foreground">{preview.reason ?? tr("このタスクでは PR を作成できません", "A PR cannot be created for this task")}</p> : null}
       {preview?.supported ? (
         <>
           <p className="text-xs text-muted-foreground">
@@ -443,7 +444,7 @@ export function PrPanel({
           </p>
           {preview.existingPrUrl ? (
             <p className="mt-1 text-xs">
-              既存の PR を使います:{" "}
+              {tr("既存の PR を使います", "Using the existing PR")}:{" "}
               <a href={preview.existingPrUrl} target="_blank" rel="noreferrer" className="break-all text-primary hover:underline">
                 {preview.existingPrUrl}
               </a>
@@ -453,7 +454,7 @@ export function PrPanel({
           )}
           {preview.files.length > 0 ? (
             <details className="mt-2 text-xs">
-              <summary className="cursor-pointer text-muted-foreground">未コミットのファイル（{preview.files.length}）。作成時にコミットします</summary>
+              <summary className="cursor-pointer text-muted-foreground">{tr(`未コミットのファイル（${preview.files.length}）。作成時にコミットします`, `Uncommitted files (${preview.files.length}). They are committed on creation.`)}</summary>
               <ul className="mt-1 max-h-32 overflow-auto font-mono">
                 {preview.files.map((file) => (
                   <li key={file}>{file}</li>
@@ -463,17 +464,17 @@ export function PrPanel({
           ) : null}
           {preview.body && !preview.existingPrUrl ? (
             <details className="mt-2 text-xs">
-              <summary className="cursor-pointer text-muted-foreground">PR の本文</summary>
+              <summary className="cursor-pointer text-muted-foreground">{tr("PR の本文", "PR description")}</summary>
               <div className="mt-1 max-h-48 overflow-auto rounded border border-border p-2">
                 <Markdown content={preview.body} />
               </div>
             </details>
           ) : null}
-          <p className="mt-2 text-xs text-muted-foreground">残りの変更をコミットし、ブランチを push して PR を作成します。AI は使いません。</p>
+          <p className="mt-2 text-xs text-muted-foreground">{tr("残りの変更をコミットし、ブランチを push して PR を作成します。AI は使いません。", "Commits the remaining changes, pushes the branch and creates the PR. No AI is used.")}</p>
           <div className="mt-2 flex justify-end">
             <Button size="sm" disabled={busy} onClick={onCreate}>
               <Icon name="GitPullRequest" className="size-3.5" />
-              {preview.existingPrUrl ? "コミットして PR を更新" : "PR を作成"}
+              {preview.existingPrUrl ? tr("コミットして PR を更新", "Commit and update PR") : tr("PR を作成", "Create PR")}
             </Button>
           </div>
         </>

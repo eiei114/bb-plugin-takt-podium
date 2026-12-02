@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { tr } from "../../lib/i18n";
 import type { RunnerStatus } from "../../contract";
 import {
   callAllPages, callTakt, EmptyState, ErrorLine, errorText, firstLine, formatTime, Section, Select, StatusBadge, STATUS_LABEL, str, Textarea, useAction,
@@ -63,15 +64,15 @@ export function RunnerBar({ rpc, projectId, refreshKey, guard }: { rpc: Rpc; pro
     else void start(mode);
   };
 
-  const lockHolder = status?.lock ? { daemon: "TAKT の daemon（worker）", run: "別の takt run", watch: "別の takt watch", other: "別の TAKT のプロセス" }[status.lock.holder] : null;
+  const lockHolder = status?.lock ? { daemon: tr("TAKT の daemon（worker）", "TAKT daemon (worker)"), run: tr("別の takt run", "Another takt run"), watch: tr("別の takt watch", "Another takt watch"), other: tr("別の TAKT のプロセス", "Another TAKT process") }[status.lock.holder] : null;
   const lastError = status && !status.running && status.exitCode !== null && status.exitCode !== 0 ? ([...status.tail].reverse().find((line) => /\[ERROR\]|Error/.test(line)) ?? null) : null;
   const label = status?.running
-    ? `takt ${status.mode} 実行中（pid ${status.pid}、${formatTime(status.startedAt)} から）`
+    ? tr(`takt ${status.mode} 実行中（pid ${status.pid}、${formatTime(status.startedAt)} から）`, `takt ${status.mode} running (pid ${status.pid}, since ${formatTime(status.startedAt)})`)
     : status?.lock
-      ? `${lockHolder}がこのプロジェクトのタスクを実行中（PID ${status.lock.pid}）`
+      ? tr(`${lockHolder}がこのプロジェクトのタスクを実行中（PID ${status.lock.pid}）`, `${lockHolder} is running tasks for this project (PID ${status.lock.pid})`)
       : status?.mode
-        ? `前回の takt ${status.mode} は終了${status.exitCode === null ? "" : `（終了コード ${status.exitCode}）`}`
-        : "takt run / watch は実行されていません";
+        ? tr(`前回の takt ${status.mode} は終了${status.exitCode === null ? "" : `（終了コード ${status.exitCode}）`}`, `Last takt ${status.mode} finished${status.exitCode === null ? "" : ` (exit code ${status.exitCode})`}`)
+        : tr("takt run / watch は実行されていません", "takt run / watch is not running");
   const busyElsewhere = !status?.running && status?.lock != null;
 
   return (
@@ -82,15 +83,15 @@ export function RunnerBar({ rpc, projectId, refreshKey, guard }: { rpc: Rpc; pro
         {status?.running ? (
           <Button size="sm" variant="outline" disabled={busy !== null} onClick={stop}>
             <Icon name="Square" className="size-3.5" />
-            停止
+            {tr("停止", "Stop")}
           </Button>
         ) : busyElsewhere ? (
-          <span className="text-[11px] text-muted-foreground">終わると run / watch を始められます</span>
+          <span className="text-[11px] text-muted-foreground">{tr("終わると run / watch を始められます", "You can start run / watch once it finishes")}</span>
         ) : (
           <>
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="takt run --ignore-exceed: ワークフローの max_steps を無視して続けます">
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title={tr("takt run --ignore-exceed: ワークフローの max_steps を無視して続けます", "takt run --ignore-exceed: ignore the workflow's max_steps and keep going")}>
               <Checkbox checked={ignoreExceed} onCheckedChange={(checked) => setIgnoreExceed(checked === true)} />
-              ステップ上限を無視
+              {tr("ステップ上限を無視", "Ignore step limit")}
             </label>
             <Button size="sm" disabled={busy !== null} onClick={() => request("run")}>
               <Icon name="Play" className="size-3.5" />
@@ -104,7 +105,7 @@ export function RunnerBar({ rpc, projectId, refreshKey, guard }: { rpc: Rpc; pro
         )}
         {status && status.tail.length > 0 ? (
           <Button size="sm" variant="ghost" onClick={() => setShowLog((value) => !value)}>
-            ログ{showLog ? "を隠す" : ""}
+            {showLog ? tr("ログを隠す", "Hide log") : tr("ログ", "Log")}
           </Button>
         ) : null}
       </div>
@@ -120,7 +121,7 @@ export function RunnerBar({ rpc, projectId, refreshKey, guard }: { rpc: Rpc; pro
         />
       ) : null}
       {busyElsewhere && status?.lock?.holder === "daemon" ? (
-        <p className="mt-1 text-[11px] text-muted-foreground">ゴールのタスクは TAKT の daemon が実行します。TAKT は1つのプロジェクトで run / watch を1つしか動かせないため、その間は watch を始められません（始める必要もありません）。</p>
+        <p className="mt-1 text-[11px] text-muted-foreground">{tr("ゴールのタスクは TAKT の daemon が実行します。TAKT は1つのプロジェクトで run / watch を1つしか動かせないため、その間は watch を始められません（始める必要もありません）。", "A goal's tasks are run by the TAKT daemon. TAKT can only run one run / watch per project, so you cannot start watch meanwhile (and do not need to).")}</p>
       ) : null}
       {lastError && !busyElsewhere ? <p className="mt-1 break-words text-[11px] text-destructive">{lastError}</p> : null}
       <ErrorLine error={error} />
@@ -147,7 +148,7 @@ export function NewTaskForm({
   projectId: string;
   onDone: () => void;
   initialWorkflow?: string;
-  /** Called with the new task's name when "積んだら最適化" is on. */
+  /** Called with the new task's name when "Optimize after queuing" is on. */
   onEnqueued?: (name: string) => void;
 }) {
   const [task, setTask] = useState("");
@@ -171,7 +172,7 @@ export function NewTaskForm({
     if (task.trim() === "") return;
     const number = Number.parseInt(issueNumber, 10);
     if (issueMode === "existing" && !(number > 0)) {
-      setError("Issue 番号を入力してください");
+      setError(tr("Issue 番号を入力してください", "Enter an issue number"));
       return;
     }
     const labels = issueLabels.split(",").map((label) => label.trim()).filter((label) => label !== "");
@@ -194,9 +195,9 @@ export function NewTaskForm({
       });
       setTask("");
       const name = str(result.taskName ?? result.name ?? "");
-      const issue = result.issueNumber !== undefined ? `（Issue #${str(result.issueNumber)}）` : "";
+      const issue = result.issueNumber !== undefined ? tr(`（Issue #${str(result.issueNumber)}）`, ` (Issue #${str(result.issueNumber)})`) : "";
       const advising = autoAdvise && onEnqueued && name !== "";
-      setNotice(`タスクを積みました: ${name}${issue}${advising ? "。続けてマネージャーの観点で見直します" : ""}`.trim());
+      setNotice(tr(`タスクを積みました: ${name}${issue}${advising ? "。続けてマネージャーの観点で見直します" : ""}`, `Task queued: ${name}${issue}${advising ? ". Reviewing it from the Manager's point of view next." : ""}`).trim());
       if (advising) onEnqueued(name);
       onDone();
     });
@@ -207,22 +208,22 @@ export function NewTaskForm({
       <Textarea
         value={task}
         onChange={(event) => setTask(event.target.value)}
-        placeholder="タスクの指示（例: README に使い方を追記する）"
+        placeholder={tr("タスクの指示（例: README に使い方を追記する）", "Task instructions (e.g. add usage to the README)")}
         rows={3}
-        aria-label="タスクの指示"
+        aria-label={tr("タスクの指示", "Task instructions")}
       />
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <label className="flex items-center gap-1.5">
-          ワークフロー
+          {tr("ワークフロー", "Workflow")}
           <WorkflowPicker rpc={rpc} projectId={projectId} value={workflow} onChange={setWorkflow} />
         </label>
         <label className="flex items-center gap-1.5">
           <Checkbox checked={worktree} onCheckedChange={(checked) => setWorktree(checked === true)} />
-          worktree で隔離
+          {tr("worktree で隔離", "Isolate in a worktree")}
         </label>
         <label className="flex items-center gap-1.5">
           <Checkbox checked={autoPr} onCheckedChange={(checked) => setAutoPr(checked === true)} />
-          PR を作成
+          {tr("PR を作成", "Create a PR")}
         </label>
         {autoPr ? (
           <label className="flex items-center gap-1.5">
@@ -231,7 +232,7 @@ export function NewTaskForm({
           </label>
         ) : null}
         {onEnqueued ? (
-          <label className="flex items-center gap-1.5" title="積んだあと、TAKT のマネージャーの観点で指示書・ワークフローを見直して推奨を出します（適用するまでタスクは変わりません）">
+          <label className="flex items-center gap-1.5" title={tr("積んだあと、TAKT のマネージャーの観点で指示書・ワークフローを見直して推奨を出します（適用するまでタスクは変わりません）", "After queuing, reviews the instructions and workflow from the TAKT Manager's point of view and gives recommendations (the task does not change until you apply them)")}>
             <Checkbox
               checked={autoAdvise}
               onCheckedChange={(checked) => {
@@ -239,50 +240,50 @@ export function NewTaskForm({
                 storeAutoAdvise(checked === true);
               }}
             />
-            積んだら最適化
+            {tr("積んだら最適化", "Optimize after queuing")}
           </label>
         ) : null}
         <button type="button" className="text-xs text-primary hover:underline" aria-expanded={showMore} onClick={() => setShowMore((value) => !value)}>
-          {showMore ? "詳細を隠す" : "ブランチ・Issue"}
+          {showMore ? tr("詳細を隠す", "Hide details") : tr("ブランチ・Issue", "Branch / Issue")}
         </button>
         <Button type="submit" size="sm" className="ml-auto" disabled={busy !== null || task.trim() === ""}>
           <Icon name="Plus" className="size-3.5" />
-          タスクに積む
+          {tr("タスクに積む", "Queue task")}
         </Button>
       </div>
       {showMore ? (
         <div className="mt-3 grid gap-2 border-t border-border pt-3 text-sm sm:grid-cols-2">
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">ベースブランチ（空欄なら既定）</span>
-            <Input value={baseBranch} onChange={(event) => setBaseBranch(event.target.value)} placeholder="main" aria-label="ベースブランチ" />
+            <span className="text-xs text-muted-foreground">{tr("ベースブランチ（空欄なら既定）", "Base branch (default if empty)")}</span>
+            <Input value={baseBranch} onChange={(event) => setBaseBranch(event.target.value)} placeholder="main" aria-label={tr("ベースブランチ", "Base branch")} />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">ブランチ名（空欄なら TAKT が決定）</span>
-            <Input value={branch} onChange={(event) => setBranch(event.target.value)} placeholder="takt/my-change" aria-label="ブランチ名" />
+            <span className="text-xs text-muted-foreground">{tr("ブランチ名（空欄なら TAKT が決定）", "Branch name (TAKT decides if empty)")}</span>
+            <Input value={branch} onChange={(event) => setBranch(event.target.value)} placeholder="takt/my-change" aria-label={tr("ブランチ名", "Branch name")} />
           </label>
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <span className="text-xs text-muted-foreground">Issue</span>
             <Select
               value={issueMode}
               onChange={(value) => setIssueMode(value as IssueMode)}
-              label="Issue との紐づけ"
+              label={tr("Issue との紐づけ", "Link to an issue")}
               options={[
-                { value: "none", label: "紐づけない" },
-                { value: "existing", label: "既存の Issue" },
-                { value: "create", label: "新しく作成" },
+                { value: "none", label: tr("紐づけない", "Do not link") },
+                { value: "existing", label: tr("既存の Issue", "Existing issue") },
+                { value: "create", label: tr("新しく作成", "Create new") },
               ]}
             />
             {issueMode === "existing" ? (
-              <Input className="w-28" inputMode="numeric" value={issueNumber} onChange={(event) => setIssueNumber(event.target.value)} placeholder="番号" aria-label="Issue 番号" />
+              <Input className="w-28" inputMode="numeric" value={issueNumber} onChange={(event) => setIssueNumber(event.target.value)} placeholder={tr("番号", "Number")} aria-label={tr("Issue 番号", "Issue number")} />
             ) : null}
             {issueMode === "create" ? (
               <>
-                <Input className="min-w-40 flex-1" value={issueTitle} onChange={(event) => setIssueTitle(event.target.value)} placeholder="タイトル（空欄なら自動）" aria-label="Issue のタイトル" />
-                <Input className="min-w-32 flex-1" value={issueLabels} onChange={(event) => setIssueLabels(event.target.value)} placeholder="ラベル（カンマ区切り）" aria-label="Issue のラベル" />
+                <Input className="min-w-40 flex-1" value={issueTitle} onChange={(event) => setIssueTitle(event.target.value)} placeholder={tr("タイトル（空欄なら自動）", "Title (automatic if empty)")} aria-label={tr("Issue のタイトル", "Issue title")} />
+                <Input className="min-w-32 flex-1" value={issueLabels} onChange={(event) => setIssueLabels(event.target.value)} placeholder={tr("ラベル（カンマ区切り）", "Labels (comma-separated)")} aria-label={tr("Issue のラベル", "Issue labels")} />
               </>
             ) : null}
           </div>
-          {issueMode === "create" ? <p className="text-xs text-muted-foreground sm:col-span-2">積むときに GitHub に Issue を作成します（gh を使います）。</p> : null}
+          {issueMode === "create" ? <p className="text-xs text-muted-foreground sm:col-span-2">{tr("積むときに GitHub に Issue を作成します（gh を使います）。", "An issue is created on GitHub when the task is queued (uses gh).")}</p> : null}
         </div>
       ) : null}
       <ErrorLine error={error} />
@@ -327,14 +328,14 @@ export function TasksTab({
   onChat: (prompt: string, title: string) => void;
   /** Open the new-task form with this workflow (from the Workflows tab). */
   newTaskWorkflow?: string | null;
-  /** Changes when 片付け is asked for from elsewhere (全体 → a project's 片付け). */
+  /** Changes when cleanup is asked for from elsewhere (Overview → a project's cleanup). */
   cleanupKey?: number;
 }) {
   const [tasks, setTasks] = useCachedState<TaskItem[]>(`tasks:${projectId}`);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("all");
-  // 片付け: archived names are hidden here only (TAKT keeps them); delete goes through TAKT.
+  // Cleanup: archived names are hidden here only (TAKT keeps them); delete goes through TAKT.
   const [archived, setArchived] = useState<Set<string>>(new Set());
   const [showArchived, setShowArchived] = useState(false);
   const [cleaning, setCleaning] = useState(cleanupKey !== undefined && cleanupKey > 0);
@@ -425,31 +426,31 @@ export function TasksTab({
       <RunnerBar rpc={rpc} projectId={projectId} refreshKey={refreshKey} guard={runGuardFor(advisor, optimizeAll)} />
       <AdvisorPanel rpc={rpc} projectId={projectId} advisor={advisor} summaries={summaries} onChanged={load} />
       <Section
-        title="タスク"
+        title={tr("タスク", "Tasks")}
         actions={
           <div className="flex items-center gap-2">
             <Select
               value={filter}
               onChange={setFilter}
-              label="状態で絞り込む"
+              label={tr("状態で絞り込む", "Filter by status")}
               options={[
-                { value: "all", label: `すべて（${tasks?.length ?? 0}）` },
-                ...STATUS_ORDER.filter((status) => counts[status]).map((status) => ({ value: status, label: `${STATUS_LABEL[status] ?? status}（${counts[status]}）` })),
+                { value: "all", label: tr(`すべて（${tasks?.length ?? 0}）`, `All (${tasks?.length ?? 0})`) },
+                ...STATUS_ORDER.filter((status) => counts[status]).map((status) => ({ value: status, label: `${STATUS_LABEL[status] ?? status} (${counts[status]})` })),
               ]}
             />
             {archivedCount > 0 ? (
               <Button size="sm" variant={showArchived ? "secondary" : "ghost"} onClick={() => setShowArchived((value) => !value)}>
                 <Icon name="Archive" className="size-3.5" />
-                アーカイブ済み（{archivedCount}）{showArchived ? "を隠す" : "を表示"}
+                {showArchived ? tr(`アーカイブ済み（${archivedCount}）を隠す`, `Hide archived (${archivedCount})`) : tr(`アーカイブ済み（${archivedCount}）を表示`, `Show archived (${archivedCount})`)}
               </Button>
             ) : null}
             <Button size="sm" variant={cleaning ? "secondary" : "outline"} onClick={() => setCleaning((value) => !value)}>
               <Icon name="Trash2" className="size-3.5" />
-              片付け
+              {tr("片付け", "Clean up")}
             </Button>
             <Button size="sm" variant={showForm ? "secondary" : "default"} onClick={() => setShowForm((value) => !value)}>
               <Icon name="Plus" className="size-3.5" />
-              新しいタスク
+              {tr("新しいタスク", "New task")}
             </Button>
           </div>
         }
@@ -467,11 +468,11 @@ export function TasksTab({
             />
           </div>
         ) : null}
-        <TaktErrorWithFix rpc={rpc} projectId={projectId} error={error} what="タスク一覧の読み込み" />
+        <TaktErrorWithFix rpc={rpc} projectId={projectId} error={error} what={tr("タスク一覧の読み込み", "loading the task list")} />
         {tasks === null ? (
-          <EmptyState>読み込み中…</EmptyState>
+          <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
         ) : visible.length === 0 ? (
-          <EmptyState>タスクはありません。「新しいタスク」から積むか、TAKT と話して作成できます。</EmptyState>
+          <EmptyState>{tr("タスクはありません。「新しいタスク」から積むか、TAKT と話して作成できます。", "No tasks. Queue one with \"New task\" or create one by talking to TAKT.")}</EmptyState>
         ) : (
           <ul className="overflow-hidden rounded-lg border border-border bg-card">
             {visible.map((task) => {
@@ -496,7 +497,7 @@ export function TasksTab({
                         role="button"
                         tabIndex={0}
                         className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-                        title="アーカイブから戻す"
+                        title={tr("アーカイブから戻す", "Restore from archive")}
                         onClick={(event) => {
                           event.stopPropagation();
                           void setArchive([task.name], false);
@@ -508,13 +509,13 @@ export function TasksTab({
                           }
                         }}
                       >
-                        アーカイブ済み · 戻す
+                        {tr("アーカイブ済み · 戻す", "Archived · Restore")}
                       </span>
                     ) : null}
                     {task.status === "pending" && advice.has(task.name) ? (
-                      <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-600 dark:text-amber-400">推奨あり</span>
+                      <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-600 dark:text-amber-400">{tr("推奨あり", "Recommendation")}</span>
                     ) : task.status === "pending" && reviewing.has(task.name) ? (
-                      <span className="shrink-0 text-[11px] text-muted-foreground">見直し中…</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">{tr("見直し中…", "Reviewing…")}</span>
                     ) : null}
                     {task.prUrl ? <Icon name="GitPullRequest" className="size-3.5 shrink-0 text-primary" /> : null}
                     {task.status === "running" && task.currentStep ? (

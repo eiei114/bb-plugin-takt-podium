@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import { isMap, parse as parseYaml, parseDocument } from "yaml";
 import type { PiModel, PiPackage, RuntimeFile, RuntimeOp, RuntimeScope } from "./contract.js";
 import { validateAgainstTakt } from "./validate.js";
+import { tr } from "../../lib/lang.js";
 
 // ---------------------------------------------------------------------------
 // runtime.yaml
@@ -69,7 +70,7 @@ export async function validateRuntimeText(text: string): Promise<RuntimeFile["va
   if (checked.loaded) return { ok: checked.ok, error: checked.error, warning: null };
   const validator = await loadValidator();
   if (!validator) {
-    return { ok: true, error: null, warning: "TAKT の検証機能を読み込めなかったため、YAML の書式だけを確認しました。" };
+    return { ok: true, error: null, warning: tr("TAKT の検証機能を読み込めなかったため、YAML の書式だけを確認しました。", "Could not load TAKT's validation, so only the YAML syntax was checked.") };
   }
   const result = validator.safeParse(raw);
   if (result.success) return { ok: true, error: null, warning: null };
@@ -205,10 +206,10 @@ function danglingRefs(provider: unknown, borrowed: ReturnType<typeof otherScopeN
   const pools = new Set([...Object.keys(plain(plain(section.auto_routing).pools)), ...borrowed.pools]);
   const assignments = new Set([...Object.keys(plain(section.assignments)), ...borrowed.assignments]);
   const known = { profile: profiles, pool: pools, assignment: assignments };
-  const label = { profile: "プロファイル", pool: "プール", assignment: "assignment" };
+  const label = { profile: tr("プロファイル", "profile"), pool: tr("プール", "pool"), assignment: "assignment" };
   return collectRefs(provider)
     .filter((ref) => !known[ref.kind].has(ref.name))
-    .map((ref) => `${ref.path.join(".")}: ${label[ref.kind]} "${ref.name}" が見つかりません`);
+    .map((ref) => tr(`${ref.path.join(".")}: ${label[ref.kind]} "${ref.name}" が見つかりません`, `${ref.path.join(".")}: ${label[ref.kind]} "${ref.name}" not found`));
 }
 
 function renameProfileRefs(document: ReturnType<typeof parseDocument>, from: string, to: string): void {
@@ -257,10 +258,10 @@ function applyOp(document: ReturnType<typeof parseDocument>, op: RuntimeOp): voi
       break;
     }
     case "setTarget": {
-      if (!ASSIGNMENT_KINDS.has(op.kind)) throw new Error(`未対応の割り当て先です: ${op.kind}`);
+      if (!ASSIGNMENT_KINDS.has(op.kind)) throw new Error(tr(`未対応の割り当て先です: ${op.kind}`, `Unsupported assignment target: ${op.kind}`));
       const forms = [op.assignment.profile, op.assignment.pool, op.assignment.ladder].filter((form) => form !== undefined);
-      if (forms.length !== 1) throw new Error("profile / pool / ladder のどれか1つだけを指定してください。");
-      if (op.kind === "internal_agents" && op.assignment.pool !== undefined) throw new Error("internal_agents には pool を使えません。");
+      if (forms.length !== 1) throw new Error(tr("profile / pool / ladder のどれか1つだけを指定してください。", "Specify exactly one of profile / pool / ladder."));
+      if (op.kind === "internal_agents" && op.assignment.pool !== undefined) throw new Error(tr("internal_agents には pool を使えません。", "internal_agents cannot use a pool."));
       document.setIn(["provider", "targets", op.kind, op.name], document.createNode(op.assignment));
       break;
     }
@@ -281,7 +282,7 @@ function applyOp(document: ReturnType<typeof parseDocument>, op: RuntimeOp): voi
       pruneEmpty(document, ["provider", "auto_routing"]);
       break;
     case "setPool": {
-      if (op.candidates.length === 0) throw new Error("プールには候補が1つ以上必要です。");
+      if (op.candidates.length === 0) throw new Error(tr("プールには候補が1つ以上必要です。", "A pool needs at least one candidate."));
       const pool: Record<string, unknown> = {
         candidates: op.candidates.map((candidate) => (candidate.tier ? { profile: candidate.profile, tier: candidate.tier } : { profile: candidate.profile })),
       };
@@ -367,7 +368,7 @@ async function npmSearch(text: string, size: number): Promise<NpmSearchObject[]>
   return body.objects ?? [];
 }
 
-function toPackage(object: NpmSearchObject, reason: string): PiPackage {
+function toPackage(object: NpmSearchObject, source: PiPackage["source"], reason: string): PiPackage {
   const { name, version, description, links } = object.package;
   return {
     spec: `npm:${name}`,
@@ -377,13 +378,14 @@ function toPackage(object: NpmSearchObject, reason: string): PiPackage {
     url: links?.npm ?? links?.homepage ?? null,
     weeklyDownloads: object.downloads?.weekly ?? null,
     reason,
+    source,
   };
 }
 
 export async function searchPiPackages(query: string): Promise<{ packages: PiPackage[]; error: string | null }> {
   try {
     const objects = await npmSearch(`keywords:pi-package ${query}`.trim(), 25);
-    return { packages: objects.map((object) => toPackage(object, "検索")), error: null };
+    return { packages: objects.map((object) => toPackage(object, "search", tr("検索", "Search"))), error: null };
   } catch (error) {
     return { packages: [], error: error instanceof Error ? error.message : String(error) };
   }
@@ -473,7 +475,7 @@ export async function recommendPiPackages(cwd: string, current: string[]) {
   // 1. What the user already runs in Pi: TAKT does not read Pi's settings, so a
   //    profile only gets these when they are listed in its extensions.
   for (const spec of installedPiPackages()) {
-    add({ spec, name: spec.replace(/^(npm|git):/, ""), description: "", version: null, url: null, weeklyDownloads: null, reason: "普段の Pi で使っている拡張機能" });
+    add({ spec, name: spec.replace(/^(npm|git):/, ""), description: "", version: null, url: null, weeklyDownloads: null, reason: tr("普段の Pi で使っている拡張機能", "Extensions you already use in Pi"), source: "mine" });
   }
 
   const terms = projectTerms(cwd);
@@ -484,11 +486,11 @@ export async function recommendPiPackages(cwd: string, current: string[]) {
     for (const [term, objects] of byTerm) {
       // npm text search is fuzzy; keep packages that actually mention the term.
       const relevant = objects.filter((object) => `${object.package.name} ${object.package.description ?? ""}`.toLowerCase().includes(term));
-      for (const object of relevant) add(toPackage(object, `このプロジェクト（${term}）向け`));
+      for (const object of relevant) add(toPackage(object, "project", tr(`このプロジェクト（${term}）向け`, `For this project (${term})`)));
     }
     const popular = await npmSearch("keywords:pi-package", 30);
     popular.sort((left, right) => (right.downloads?.weekly ?? 0) - (left.downloads?.weekly ?? 0));
-    for (const object of popular.slice(0, 15)) add(toPackage(object, "人気"));
+    for (const object of popular.slice(0, 15)) add(toPackage(object, "popular", tr("人気", "Popular")));
   } catch (cause) {
     error = cause instanceof Error ? cause.message : String(cause);
   }

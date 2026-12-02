@@ -19,39 +19,40 @@ import type {
   WorkflowStep,
   WorkflowSummary,
 } from "./contract";
+import { tr } from "../../lib/i18n";
 
 // ---------------------------------------------------------------------------
 // Labels
 
 const FACET_TYPES: readonly FacetType[] = ["personas", "policies", "knowledge", "instructions", "output-contracts"];
 
-const SOURCE_LABEL: Record<WorkflowSourceName, string> = {
-  builtin: "組み込み",
-  user: "ユーザー",
-  project: "プロジェクト",
-  repertoire: "レパートリー",
-};
-const SOURCE_PLACE: Record<WorkflowSourceName, string> = {
-  builtin: "TAKT 同梱",
+const SOURCE_LABEL = (): Record<WorkflowSourceName, string> => ({
+  builtin: tr("組み込み", "Built-in"),
+  user: tr("ユーザー", "User"),
+  project: tr("プロジェクト", "Project"),
+  repertoire: tr("レパートリー", "Repertoire"),
+});
+const SOURCE_PLACE = (): Record<WorkflowSourceName, string> => ({
+  builtin: tr("TAKT 同梱", "Bundled with TAKT"),
   user: "~/.takt",
-  project: "プロジェクトの .takt",
+  project: tr("プロジェクトの .takt", "Project .takt"),
   repertoire: "~/.takt/repertoire",
-};
-const KIND_LABEL: Record<WorkflowStep["kind"], string> = {
-  normal: "通常",
-  parallel: "並列",
-  "dynamic-parallel": "動的並列",
-  "team-leader": "チームリーダー",
-  call: "サブワークフロー",
-  system: "システム",
-};
-const FACET_LABEL: Record<FacetType, string> = {
-  personas: "ペルソナ",
-  policies: "ポリシー",
-  knowledge: "ナレッジ",
-  instructions: "指示",
-  "output-contracts": "出力契約",
-};
+});
+const KIND_LABEL = (): Record<WorkflowStep["kind"], string> => ({
+  normal: tr("通常", "Normal"),
+  parallel: tr("並列", "Parallel"),
+  "dynamic-parallel": tr("動的並列", "Dynamic parallel"),
+  "team-leader": tr("チームリーダー", "Team leader"),
+  call: tr("サブワークフロー", "Subworkflow"),
+  system: tr("システム", "System"),
+});
+const FACET_LABEL = (): Record<FacetType, string> => ({
+  personas: tr("ペルソナ", "Personas"),
+  policies: tr("ポリシー", "Policies"),
+  knowledge: tr("ナレッジ", "Knowledge"),
+  instructions: tr("指示", "Instructions"),
+  "output-contracts": tr("出力契約", "Output contracts"),
+});
 /** `takt eject` takes the facet type in the singular; the UI only needs the folder name. */
 const FACET_DIR: Record<FacetType, string> = {
   personas: "personas",
@@ -76,7 +77,7 @@ function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "mute
 
 function SourceBadge({ source }: { source: WorkflowSourceName | null }) {
   if (source === null) return null;
-  return <Badge tone={source === "builtin" ? "muted" : "primary"}>{SOURCE_LABEL[source]}</Badge>;
+  return <Badge tone={source === "builtin" ? "muted" : "primary"}>{SOURCE_LABEL()[source]}</Badge>;
 }
 
 function matches(query: string, ...fields: string[]): boolean {
@@ -179,7 +180,7 @@ export function WorkflowPicker({ rpc, projectId, value, onChange }: { rpc: Rpc; 
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label="ワークフロー"
+        aria-label={tr("ワークフロー", "Workflows")}
         onClick={() => setOpen((state) => !state)}
         className="flex h-8 max-w-full items-center gap-1.5 rounded-md border border-border bg-background px-2 text-sm"
       >
@@ -193,11 +194,11 @@ export function WorkflowPicker({ rpc, projectId, value, onChange }: { rpc: Rpc; 
           <SearchBox
             value={query}
             onChange={setQuery}
-            placeholder="名前・説明で検索"
+            placeholder={tr("名前・説明で検索", "Search by name or description")}
             autoFocus
           />
-          <ul role="listbox" aria-label="ワークフロー" className="mt-2 max-h-72 overflow-auto">
-            {shown.length === 0 ? <li className="px-2 py-3 text-center text-xs text-muted-foreground">見つかりません</li> : null}
+          <ul role="listbox" aria-label={tr("ワークフロー", "Workflows")} className="mt-2 max-h-72 overflow-auto">
+            {shown.length === 0 ? <li className="px-2 py-3 text-center text-xs text-muted-foreground">{tr("見つかりません", "Not found")}</li> : null}
             {shown.map((item) => (
               <li key={item.name}>
                 <button
@@ -239,10 +240,10 @@ function OutputBlock({ title, result, onClose }: { title: string; result: Comman
         <Icon name={failed ? "CircleX" : "CircleCheck"} className={cn("size-4", failed ? "text-destructive" : "text-primary")} />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
         <Button size="sm" variant="ghost" onClick={onClose}>
-          閉じる
+          {tr("閉じる", "Close")}
         </Button>
       </div>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-[11px] leading-relaxed">{result.output || "（出力なし）"}</pre>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-[11px] leading-relaxed">{result.output || tr("（出力なし）", "(no output)")}</pre>
     </div>
   );
 }
@@ -261,10 +262,10 @@ function PromptOutput({ result, onClose, title }: { result: CommandOutput; onClo
         <Icon name="FileText" className="size-4 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
         <Button size="sm" variant="ghost" onClick={onClose}>
-          閉じる
+          {tr("閉じる", "Close")}
         </Button>
       </div>
-      {failed ? <p className="mb-2 text-xs text-amber-600 dark:text-amber-400">TAKT がプレビューを途中で打ち切りました。ここまでの内容を表示します。</p> : null}
+      {failed ? <p className="mb-2 text-xs text-amber-600 dark:text-amber-400">{tr("TAKT がプレビューを途中で打ち切りました。ここまでの内容を表示します。", "TAKT cut the preview short. Showing what was produced so far.")}</p> : null}
       <pre className="mb-2 whitespace-pre-wrap text-[11px] text-muted-foreground">{head.trim()}</pre>
       {steps.map((step) => (
         <details key={`${step.number}-${step.title}`} className="mb-1 rounded border border-border">
@@ -286,11 +287,11 @@ function ConfirmBar({ title, where, children, confirmLabel, busy, onConfirm, onC
         <Icon name="AlertTriangle" className="size-4 text-amber-600 dark:text-amber-400" />
         {title}
       </p>
-      <p className="mt-1 break-words text-xs text-muted-foreground">書き込み先: {where}</p>
+      <p className="mt-1 break-words text-xs text-muted-foreground">{tr("書き込み先: ", "Writes to: ")}{where}</p>
       {children}
       <div className="mt-2 flex justify-end gap-2">
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-          やめる
+          {tr("やめる", "Cancel")}
         </Button>
         <Button size="sm" disabled={busy} onClick={onConfirm}>
           {confirmLabel}
@@ -305,11 +306,11 @@ function ScopeChoice({ global, onChange, what }: { global: boolean; onChange: (g
     <div className="mt-2 flex flex-wrap gap-3 text-xs">
       <label className="flex items-center gap-1.5">
         <input type="radio" name={`scope-${what}`} checked={!global} onChange={() => onChange(false)} />
-        このプロジェクトの .takt/{what}/
+        {tr(`このプロジェクトの .takt/${what}/`, `This project's .takt/${what}/`)}
       </label>
       <label className="flex items-center gap-1.5">
         <input type="radio" name={`scope-${what}`} checked={global} onChange={() => onChange(true)} />
-        全体（~/.takt/{what}/）
+        {tr(`全体（~/.takt/${what}/）`, `Global (~/.takt/${what}/)`)}
       </label>
     </div>
   );
@@ -324,7 +325,7 @@ function StepCard({ step, index, onOpen, onJump, register }: { step: WorkflowSte
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-xs text-muted-foreground">{index + 1}</span>
         <span className="text-sm font-medium">{step.name}</span>
-        <Badge tone={step.kind === "normal" ? "muted" : "primary"}>{KIND_LABEL[step.kind]}</Badge>
+        <Badge tone={step.kind === "normal" ? "muted" : "primary"}>{KIND_LABEL()[step.kind]}</Badge>
         {step.persona ? (
           <Badge>
             <Icon name="Bot" className="mr-1 size-3" />
@@ -335,7 +336,7 @@ function StepCard({ step, index, onOpen, onJump, register }: { step: WorkflowSte
           step.callPath ? (
             <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => onOpen(step.callPath!)}>
               <Icon name="ChevronRight" className="size-3" />
-              {step.call} を開く
+              {tr(`${step.call} を開く`, `Open ${step.call}`)}
             </Button>
           ) : (
             <Badge>{step.call}</Badge>
@@ -343,7 +344,7 @@ function StepCard({ step, index, onOpen, onJump, register }: { step: WorkflowSte
         ) : null}
       </div>
       {step.description !== "" ? <p className="mt-1 text-xs text-muted-foreground">{step.description}</p> : null}
-      {step.notes.length > 0 ? <p className="mt-1 text-[11px] text-muted-foreground">{step.notes.join(" ・ ")}</p> : null}
+      {step.notes.length > 0 ? <p className="mt-1 text-[11px] text-muted-foreground">{step.notes.join(tr(" ・ ", " · "))}</p> : null}
       {step.children.length > 0 ? (
         <ul className="mt-2 space-y-1 border-l border-border pl-3">
           {step.children.map((child) => (
@@ -351,7 +352,7 @@ function StepCard({ step, index, onOpen, onJump, register }: { step: WorkflowSte
               <span className="font-medium">{child.name}</span>
               {child.persona ? <Badge>{child.persona}</Badge> : null}
               {child.description !== "" ? <span className="ml-1.5 text-muted-foreground">{child.description}</span> : null}
-              {child.rules.length > 0 ? <span className="ml-1.5 text-muted-foreground">（{child.rules.map((rule) => rule.condition).join(" / ")}）</span> : null}
+              {child.rules.length > 0 ? <span className="ml-1.5 text-muted-foreground">{tr("（", " (")}{child.rules.map((rule) => rule.condition).join(" / ")}{tr("）", ")")}</span> : null}
             </li>
           ))}
         </ul>
@@ -378,7 +379,7 @@ function StepCard({ step, index, onOpen, onJump, register }: { step: WorkflowSte
 }
 
 type CheckKind = "doctor" | "inspect" | "prompt";
-const CHECK_TITLE: Record<CheckKind, string> = { doctor: "検証（takt workflow doctor）", inspect: "解決元（takt workflow inspect）", prompt: "プロンプトのプレビュー（takt prompt）" };
+const CHECK_TITLE = (): Record<CheckKind, string> => ({ doctor: tr("検証（takt workflow doctor）", "Validation (takt workflow doctor)"), inspect: tr("解決元（takt workflow inspect）", "Resolved from (takt workflow inspect)"), prompt: tr("プロンプトのプレビュー（takt prompt）", "Prompt preview (takt prompt)") });
 
 function WorkflowDetailView({
   rpc,
@@ -451,13 +452,13 @@ function WorkflowDetailView({
       <div>
         <Button size="sm" variant="ghost" onClick={onBack}>
           <Icon name="ChevronRight" className="size-3.5 rotate-180" />
-          戻る
+          {tr("戻る", "Back")}
         </Button>
         <ErrorLine error={loadError} />
       </div>
     );
   }
-  if (detail === null) return <EmptyState>読み込み中…</EmptyState>;
+  if (detail === null) return <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>;
 
   const canEject = detail.source === "builtin" && !detail.callable;
   return (
@@ -466,48 +467,48 @@ function WorkflowDetailView({
         {depth > 0 ? (
           <Button size="sm" variant="ghost" onClick={onBack}>
             <Icon name="ChevronRight" className="size-3.5 rotate-180" />
-            戻る
+            {tr("戻る", "Back")}
           </Button>
         ) : null}
         <h2 className="min-w-0 break-words text-base font-semibold">{detail.name}</h2>
         <SourceBadge source={detail.source} />
-        {detail.callable ? <Badge>サブワークフロー用</Badge> : null}
+        {detail.callable ? <Badge>{tr("サブワークフロー用", "For subworkflows")}</Badge> : null}
       </div>
       {detail.description !== "" ? <p className="mt-1 text-sm text-muted-foreground">{detail.description}</p> : null}
       <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {detail.maxSteps !== null ? <div>最大ステップ数 {detail.maxSteps}</div> : null}
-        {detail.initialStep ? <div>最初のステップ {detail.initialStep}</div> : null}
-        <div>{detail.steps.length} ステップ</div>
-        {detail.params.length > 0 ? <div>引数 {detail.params.join(", ")}</div> : null}
+        {detail.maxSteps !== null ? <div>{tr("最大ステップ数 ", "Max steps ")}{detail.maxSteps}</div> : null}
+        {detail.initialStep ? <div>{tr("最初のステップ ", "Initial step ")}{detail.initialStep}</div> : null}
+        <div>{tr(`${detail.steps.length} ステップ`, `${detail.steps.length} step${detail.steps.length === 1 ? "" : "s"}`)}</div>
+        {detail.params.length > 0 ? <div>{tr("引数 ", "Params ")}{detail.params.join(", ")}</div> : null}
       </dl>
       {detail.path !== "" ? <p className="mt-1 break-all text-[11px] text-muted-foreground">{detail.path}</p> : null}
-      {detail.limited ? <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">TAKT 内部の情報を読み込めなかったため、ペルソナと最大ステップ数は表示できません。</p> : null}
+      {detail.limited ? <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{tr("TAKT 内部の情報を読み込めなかったため、ペルソナと最大ステップ数は表示できません。", "Could not read TAKT internals, so personas and max steps cannot be shown.")}</p> : null}
 
       <div className="mt-3 flex flex-wrap gap-2">
         {onCreateTask && !detail.callable ? (
           <Button size="sm" onClick={() => onCreateTask(detail.name)}>
             <Icon name="Plus" className="size-3.5" />
-            このワークフローでタスクを作成
+            {tr("このワークフローでタスクを作成", "Create task with this workflow")}
           </Button>
         ) : null}
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => runCheck("doctor")}>
           <Icon name="Check" className="size-3.5" />
-          検証
+          {tr("検証", "Validate")}
         </Button>
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => runCheck("inspect")}>
           <Icon name="Info" className="size-3.5" />
-          解決元
+          {tr("解決元", "Resolved from")}
         </Button>
         {!detail.callable ? (
           <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => runCheck("prompt")}>
             <Icon name="FileText" className="size-3.5" />
-            プロンプト
+            {tr("プロンプト", "Prompt")}
           </Button>
         ) : null}
         {canEject ? (
           <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => setEjecting(true)}>
             <Icon name="Copy" className="size-3.5" />
-            編集用にコピー
+            {tr("編集用にコピー", "Copy for editing")}
           </Button>
         ) : null}
         {busy === "doctor" || busy === "inspect" || busy === "prompt" ? <Icon name="Spinner" className="size-4 animate-spin self-center text-muted-foreground" /> : null}
@@ -516,27 +517,27 @@ function WorkflowDetailView({
 
       {ejecting ? (
         <ConfirmBar
-          title={`${detail.name} をコピーします`}
-          where={ejectGlobal ? `~/.takt/workflows/${detail.name}.yaml（参照するステップ部品も ~/.takt/ 内）` : `このプロジェクトの .takt/workflows/${detail.name}.yaml（参照するステップ部品も .takt/ 内）`}
-          confirmLabel="コピーする"
+          title={tr(`${detail.name} をコピーします`, `Copy ${detail.name}`)}
+          where={ejectGlobal ? tr(`~/.takt/workflows/${detail.name}.yaml（参照するステップ部品も ~/.takt/ 内）`, `~/.takt/workflows/${detail.name}.yaml (referenced step parts also go under ~/.takt/)`) : tr(`このプロジェクトの .takt/workflows/${detail.name}.yaml（参照するステップ部品も .takt/ 内）`, `This project's .takt/workflows/${detail.name}.yaml (referenced step parts also go under .takt/)`)}
+          confirmLabel={tr("コピーする", "Copy")}
           busy={busy !== null}
           onConfirm={eject}
           onCancel={() => setEjecting(false)}
         >
           <ScopeChoice global={ejectGlobal} onChange={setEjectGlobal} what="workflows" />
-          <p className="mt-1 text-xs text-muted-foreground">コピー先に同名のファイルがある場合は上書きせず、既存のファイルを使います。コピーしたものは組み込み版より優先されます。</p>
+          <p className="mt-1 text-xs text-muted-foreground">{tr("コピー先に同名のファイルがある場合は上書きせず、既存のファイルを使います。コピーしたものは組み込み版より優先されます。", "If a file with the same name already exists at the destination, it is not overwritten and the existing file is used. The copy takes priority over the built-in version.")}</p>
         </ConfirmBar>
       ) : null}
-      {ejectResult ? <OutputBlock title="コピーの結果（takt eject）" result={ejectResult} onClose={() => setEjectResult(null)} /> : null}
+      {ejectResult ? <OutputBlock title={tr("コピーの結果（takt eject）", "Copy result (takt eject)")} result={ejectResult} onClose={() => setEjectResult(null)} /> : null}
       {check?.kind === "prompt" ? (
-        <PromptOutput title={CHECK_TITLE.prompt} result={check.result} onClose={() => setCheck(null)} />
+        <PromptOutput title={CHECK_TITLE().prompt} result={check.result} onClose={() => setCheck(null)} />
       ) : check ? (
-        <OutputBlock title={CHECK_TITLE[check.kind]} result={check.result} onClose={() => setCheck(null)} />
+        <OutputBlock title={CHECK_TITLE()[check.kind]} result={check.result} onClose={() => setCheck(null)} />
       ) : null}
 
-      <Section title="ステップ">
+      <Section title={tr("ステップ", "Steps")}>
         {detail.steps.length === 0 ? (
-          <EmptyState>ステップがありません。</EmptyState>
+          <EmptyState>{tr("ステップがありません。", "No steps.")}</EmptyState>
         ) : (
           <ol className="space-y-2">
             {detail.steps.map((step, index) => (
@@ -547,12 +548,12 @@ function WorkflowDetailView({
       </Section>
 
       {detail.loopMonitors.length > 0 ? (
-        <Section title="ループ監視">
+        <Section title={tr("ループ監視", "Loop monitors")}>
           <ul className="space-y-1 text-xs text-muted-foreground">
             {detail.loopMonitors.map((monitor, index) => (
               <li key={index}>
                 {monitor.cycle.join(" → ")}
-                {monitor.threshold !== null ? `（${monitor.threshold} 回で判定）` : ""}
+                {monitor.threshold !== null ? tr(`（${monitor.threshold} 回で判定）`, ` (judged after ${monitor.threshold} loops)`) : ""}
               </li>
             ))}
           </ul>
@@ -609,29 +610,29 @@ function WorkflowsView({
   return (
     <div className="grid gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
       <div className="min-w-0">
-        <SearchBox value={query} onChange={setQuery} placeholder="名前・説明で検索" />
+        <SearchBox value={query} onChange={setQuery} placeholder={tr("名前・説明で検索", "Search by name or description")} />
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Select
             value={source}
             onChange={setSource}
-            label="ソース"
-            options={[{ value: "all", label: "すべてのソース" }, ...(Object.keys(SOURCE_LABEL) as WorkflowSourceName[]).map((name) => ({ value: name, label: `${SOURCE_LABEL[name]}（${SOURCE_PLACE[name]}）` }))]}
+            label={tr("ソース", "Source")}
+            options={[{ value: "all", label: tr("すべてのソース", "All sources") }, ...(Object.keys(SOURCE_LABEL()) as WorkflowSourceName[]).map((name) => ({ value: name, label: `${SOURCE_LABEL()[name]}（${SOURCE_PLACE()[name]}）` }))]}
           />
           {categories.length > 0 ? (
-            <Select value={category} onChange={setCategory} label="カテゴリ" options={[{ value: "all", label: "すべてのカテゴリ" }, ...categories.map((name) => ({ value: name, label: name }))]} />
+            <Select value={category} onChange={setCategory} label={tr("カテゴリ", "Category")} options={[{ value: "all", label: tr("すべてのカテゴリ", "All categories") }, ...categories.map((name) => ({ value: name, label: name }))]} />
           ) : null}
         </div>
         <label className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
           <input type="checkbox" checked={showCallable} onChange={(event) => setShowCallable(event.target.checked)} />
-          サブワークフロー用も表示
+          {tr("サブワークフロー用も表示", "Show subworkflows too")}
         </label>
-        {limited && workflows ? <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">TAKT 内部の情報を読み込めなかったため、ソースとカテゴリは使えません。</p> : null}
+        {limited && workflows ? <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{tr("TAKT 内部の情報を読み込めなかったため、ソースとカテゴリは使えません。", "Could not read TAKT internals, so source and category are unavailable.")}</p> : null}
         <ErrorLine error={error} />
         <div className="mt-2">
           {workflows === null && error === null ? (
-            <EmptyState>読み込み中…</EmptyState>
+            <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
           ) : shown.length === 0 ? (
-            <EmptyState>該当するワークフローがありません。</EmptyState>
+            <EmptyState>{tr("該当するワークフローがありません。", "No matching workflows.")}</EmptyState>
           ) : (
             <ul className="max-h-[70vh] space-y-1 overflow-auto">
               {shown.map((item) => (
@@ -655,7 +656,7 @@ function WorkflowsView({
       </div>
       <div className="min-w-0">
         {current === null ? (
-          <EmptyState>ワークフローを選ぶと、ステップの流れを確認できます。</EmptyState>
+          <EmptyState>{tr("ワークフローを選ぶと、ステップの流れを確認できます。", "Select a workflow to see its step flow.")}</EmptyState>
         ) : (
           <WorkflowDetailView
             key={current}
@@ -751,20 +752,20 @@ function FacetsView({ rpc, projectId, reloadKey, onChanged }: { rpc: Rpc; projec
               setSelected(null);
             }}
           >
-            {FACET_LABEL[name]}
+            {FACET_LABEL()[name]}
             <span className="text-xs opacity-70">{counts[name] ?? 0}</span>
           </Button>
         ))}
       </div>
       <div className="mt-3 grid gap-4 md:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]">
         <div className="min-w-0">
-          <SearchBox value={query} onChange={setQuery} placeholder="名前・内容の見出しで検索" />
+          <SearchBox value={query} onChange={setQuery} placeholder={tr("名前・内容の見出しで検索", "Search by name or content heading")} />
           <ErrorLine error={loadError} />
           <div className="mt-2">
             {facets === null && loadError === null ? (
-              <EmptyState>読み込み中…</EmptyState>
+              <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
             ) : shown.length === 0 ? (
-              <EmptyState>該当するファセットがありません。</EmptyState>
+              <EmptyState>{tr("該当するファセットがありません。", "No matching facets.")}</EmptyState>
             ) : (
               <ul className="max-h-[70vh] space-y-1 overflow-auto">
                 {shown.map((facet) => {
@@ -775,7 +776,7 @@ function FacetsView({ rpc, projectId, reloadKey, onChanged }: { rpc: Rpc; projec
                         <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
                           <span className="break-all">{facet.name}</span>
                           <SourceBadge source={facet.source} />
-                          {facet.overriddenBy ? <Badge tone="warn">{SOURCE_LABEL[facet.overriddenBy]}版が優先</Badge> : null}
+                          {facet.overriddenBy ? <Badge tone="warn">{tr(`${SOURCE_LABEL()[facet.overriddenBy]}版が優先`, `${SOURCE_LABEL()[facet.overriddenBy]} version takes priority`)}</Badge> : null}
                         </span>
                         {facet.description !== "" ? <span className="line-clamp-1 block text-xs text-muted-foreground">{facet.description}</span> : null}
                       </button>
@@ -788,52 +789,52 @@ function FacetsView({ rpc, projectId, reloadKey, onChanged }: { rpc: Rpc; projec
         </div>
         <div className="min-w-0">
           {selected === null ? (
-            <EmptyState>ファセットを選ぶと、内容を確認できます。</EmptyState>
+            <EmptyState>{tr("ファセットを選ぶと、内容を確認できます。", "Select a facet to see its content.")}</EmptyState>
           ) : (
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="min-w-0 break-all text-base font-semibold">{selected.name}</h2>
                 <SourceBadge source={selected.source} />
-                <Badge>{FACET_LABEL[selected.type]}</Badge>
+                <Badge>{FACET_LABEL()[selected.type]}</Badge>
               </div>
               {content ? <p className="mt-1 break-all text-[11px] text-muted-foreground">{content.path}</p> : null}
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={() => setRaw((value) => !value)}>
                   <Icon name={raw ? "Eye" : "Code"} className="size-3.5" />
-                  {raw ? "整形して表示" : "そのまま表示"}
+                  {raw ? tr("整形して表示", "Show formatted") : tr("そのまま表示", "Show raw")}
                 </Button>
                 {selected.source === "builtin" ? (
                   <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => setEjecting(true)}>
                     <Icon name="Copy" className="size-3.5" />
-                    編集用にコピー
+                    {tr("編集用にコピー", "Copy for editing")}
                   </Button>
                 ) : null}
               </div>
               <ErrorLine error={error} />
               {ejecting ? (
                 <ConfirmBar
-                  title={`${selected.name} をコピーします`}
-                  where={ejectGlobal ? `~/.takt/facets/${FACET_DIR[selected.type]}/${selected.name}.md` : `このプロジェクトの .takt/facets/${FACET_DIR[selected.type]}/${selected.name}.md`}
-                  confirmLabel="コピーする"
+                  title={tr(`${selected.name} をコピーします`, `Copy ${selected.name}`)}
+                  where={ejectGlobal ? `~/.takt/facets/${FACET_DIR[selected.type]}/${selected.name}.md` : tr(`このプロジェクトの .takt/facets/${FACET_DIR[selected.type]}/${selected.name}.md`, `This project's .takt/facets/${FACET_DIR[selected.type]}/${selected.name}.md`)}
+                  confirmLabel={tr("コピーする", "Copy")}
                   busy={busy !== null}
                   onConfirm={eject}
                   onCancel={() => setEjecting(false)}
                 >
                   <ScopeChoice global={ejectGlobal} onChange={setEjectGlobal} what={`facets/${FACET_DIR[selected.type]}`} />
-                  <p className="mt-1 text-xs text-muted-foreground">同名のファイルがある場合は上書きしません。コピーしたものは組み込み版より優先されます。</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{tr("同名のファイルがある場合は上書きしません。コピーしたものは組み込み版より優先されます。", "An existing file with the same name is not overwritten. The copy takes priority over the built-in version.")}</p>
                 </ConfirmBar>
               ) : null}
-              {ejectResult ? <OutputBlock title="コピーの結果（takt eject）" result={ejectResult} onClose={() => setEjectResult(null)} /> : null}
+              {ejectResult ? <OutputBlock title={tr("コピーの結果（takt eject）", "Copy result (takt eject)")} result={ejectResult} onClose={() => setEjectResult(null)} /> : null}
               <ErrorLine error={contentError} />
               <div className="mt-3 rounded-lg border border-border px-3 py-2">
                 {content === null && contentError === null ? (
-                  <p className="text-sm text-muted-foreground">読み込み中…</p>
+                  <p className="text-sm text-muted-foreground">{tr("読み込み中…", "Loading…")}</p>
                 ) : content ? (
                   raw ? (
                     <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words text-[12px]">{content.content}</pre>
                   ) : (
                     <div className="max-h-[60vh] overflow-auto">
-                      <Markdown content={content.content || "（空）"} />
+                      <Markdown content={content.content || tr("（空）", "(empty)")} />
                     </div>
                   )
                 ) : null}
@@ -886,7 +887,7 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
   const add = () =>
     run("add", async () => {
       const output = await rpc.call("repertoire_add", { projectId, spec: specText });
-      setResult({ title: `${specText} を追加（takt repertoire add）`, output });
+      setResult({ title: tr(`${specText} を追加（takt repertoire add）`, `Added ${specText} (takt repertoire add)`), output });
       setAdding(false);
       if (!commandFailed(output)) setSpec("");
       load();
@@ -895,7 +896,7 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
   const remove = (scope: string) =>
     run("remove", async () => {
       const output = await rpc.call("repertoire_remove", { projectId, scope });
-      setResult({ title: `${scope} を削除（takt repertoire remove）`, output });
+      setResult({ title: tr(`${scope} を削除（takt repertoire remove）`, `Removed ${scope} (takt repertoire remove)`), output });
       setRemoving(null);
       load();
       onChanged();
@@ -904,7 +905,7 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
   return (
     <div>
       <p className="text-xs text-muted-foreground">
-        GitHub のリポジトリで配られているワークフローとファセットのパッケージです。入れると全プロジェクトで使えます（{directory || "~/.takt/repertoire"}）。追加には gh のログインが要ります。
+        {tr(`GitHub のリポジトリで配られているワークフローとファセットのパッケージです。入れると全プロジェクトで使えます（${directory || "~/.takt/repertoire"}）。追加には gh のログインが要ります。`, `Packages of workflows and facets distributed through GitHub repositories. Once installed, they are available in all projects (${directory || "~/.takt/repertoire"}). Adding one requires a gh login.`)}
       </p>
       <form
         className="mt-3 flex flex-wrap items-center gap-2"
@@ -913,31 +914,31 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
           if (validSpec) setAdding(true);
         }}
       >
-        <Input value={spec} onChange={(event) => setSpec(event.target.value)} placeholder="github:owner/repo または github:owner/repo@v1.0.0" aria-label="追加するパッケージ" className="h-8 min-w-0 flex-1 text-sm" />
+        <Input value={spec} onChange={(event) => setSpec(event.target.value)} placeholder={tr("github:owner/repo または github:owner/repo@v1.0.0", "github:owner/repo or github:owner/repo@v1.0.0")} aria-label={tr("追加するパッケージ", "Package to add")} className="h-8 min-w-0 flex-1 text-sm" />
         <Button type="submit" size="sm" disabled={!validSpec || busy !== null}>
           <Icon name="Plus" className="size-3.5" />
-          追加
+          {tr("追加", "Add")}
         </Button>
       </form>
       {adding ? (
-        <ConfirmBar title={`${specText} をインストールします`} where={`${directory || "~/.takt/repertoire"}/@owner/repo/（全プロジェクト共通）`} confirmLabel="インストール" busy={busy !== null} onConfirm={add} onCancel={() => setAdding(false)}>
-          <p className="mt-1 text-xs text-muted-foreground">GitHub からダウンロードします。同じパッケージがすでにある場合は上書きします。内容を確認してからインストールしてください。</p>
+        <ConfirmBar title={tr(`${specText} をインストールします`, `Install ${specText}`)} where={tr(`${directory || "~/.takt/repertoire"}/@owner/repo/（全プロジェクト共通）`, `${directory || "~/.takt/repertoire"}/@owner/repo/ (shared by all projects)`)} confirmLabel={tr("インストール", "Install")} busy={busy !== null} onConfirm={add} onCancel={() => setAdding(false)}>
+          <p className="mt-1 text-xs text-muted-foreground">{tr("GitHub からダウンロードします。同じパッケージがすでにある場合は上書きします。内容を確認してからインストールしてください。", "Downloads from GitHub. If the same package already exists, it is overwritten. Review its contents before installing.")}</p>
         </ConfirmBar>
       ) : null}
       {busy === "add" || busy === "remove" ? (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
           <Icon name="Spinner" className="size-3.5 animate-spin" />
-          実行中…
+          {tr("実行中…", "Running…")}
         </p>
       ) : null}
       <ErrorLine error={error ?? loadError} />
       {result ? <OutputBlock title={result.title} result={result.output} onClose={() => setResult(null)} /> : null}
 
-      <Section title="インストール済みのパッケージ">
+      <Section title={tr("インストール済みのパッケージ", "Installed packages")}>
         {packages === null && loadError === null ? (
-          <EmptyState>読み込み中…</EmptyState>
+          <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
         ) : packages !== null && packages.length === 0 ? (
-          <EmptyState>パッケージはまだありません。</EmptyState>
+          <EmptyState>{tr("パッケージはまだありません。", "No packages yet.")}</EmptyState>
         ) : (
           <ul className="space-y-2">
             {(packages ?? []).map((pkg) => (
@@ -948,13 +949,13 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
                   {pkg.ref !== "" ? <Badge>{pkg.ref}{pkg.commit !== "" ? ` ${pkg.commit}` : ""}</Badge> : null}
                   <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setRemoving(pkg.scope)}>
                     <Icon name="Trash2" className="size-3.5" />
-                    削除
+                    {tr("削除", "Remove")}
                   </Button>
                 </div>
                 {pkg.description !== "" ? <p className="mt-1 text-xs text-muted-foreground">{pkg.description}</p> : null}
                 {pkg.workflows.length > 0 ? (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs text-muted-foreground">ワークフロー</span>
+                    <span className="text-xs text-muted-foreground">{tr("ワークフロー", "Workflows")}</span>
                     {pkg.workflows.map((name) => (
                       <button key={name} type="button" className="rounded bg-muted px-1.5 py-0.5 text-[11px] hover:bg-muted/70" onClick={() => onOpenWorkflow(name)}>
                         {name.slice(pkg.scope.length + 1)}
@@ -964,19 +965,19 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
                 ) : null}
                 {pkg.facets.length > 0 ? (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    ファセット {FACET_TYPES.filter((type) => pkg.facets.some((facet) => facet.type === type)).map((type) => `${FACET_LABEL[type]} ${pkg.facets.filter((facet) => facet.type === type).length}`).join("・")}
+                    {tr("ファセット ", "Facets ")}{FACET_TYPES.filter((type) => pkg.facets.some((facet) => facet.type === type)).map((type) => `${FACET_LABEL()[type]} ${pkg.facets.filter((facet) => facet.type === type).length}`).join(tr("・", ", "))}
                   </p>
                 ) : null}
                 {removing === pkg.scope ? (
                   <ConfirmBar
-                    title={`${pkg.scope} を削除します`}
-                    where={`${directory || "~/.takt/repertoire"}/${pkg.scope}/ を丸ごと削除します（全プロジェクト共通）`}
-                    confirmLabel="削除する"
+                    title={tr(`${pkg.scope} を削除します`, `Remove ${pkg.scope}`)}
+                    where={tr(`${directory || "~/.takt/repertoire"}/${pkg.scope}/ を丸ごと削除します（全プロジェクト共通）`, `Deletes ${directory || "~/.takt/repertoire"}/${pkg.scope}/ entirely (shared by all projects)`)}
+                    confirmLabel={tr("削除する", "Remove")}
                     busy={busy !== null}
                     onConfirm={() => remove(pkg.scope)}
                     onCancel={() => setRemoving(null)}
                   >
-                    <p className="mt-1 text-xs text-muted-foreground">このパッケージを使っているワークフローは動かなくなります。</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{tr("このパッケージを使っているワークフローは動かなくなります。", "Workflows that use this package will stop working.")}</p>
                   </ConfirmBar>
                 ) : null}
               </li>
@@ -992,10 +993,10 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
 // The tab
 
 type View = "workflows" | "facets" | "repertoire";
-const VIEWS: Array<{ id: View; label: string; icon: string }> = [
-  { id: "workflows", label: "ワークフロー", icon: "Workflow" },
-  { id: "facets", label: "ファセット", icon: "Layers" },
-  { id: "repertoire", label: "レパートリー", icon: "Archive" },
+const VIEWS: Array<{ id: View; label: () => string; icon: string }> = [
+  { id: "workflows", label: () => tr("ワークフロー", "Workflows"), icon: "Workflow" },
+  { id: "facets", label: () => tr("ファセット", "Facets"), icon: "Layers" },
+  { id: "repertoire", label: () => tr("レパートリー", "Repertoire"), icon: "Archive" },
 ];
 
 /**
@@ -1012,14 +1013,14 @@ export function WorkflowsTab(props: { rpc: Rpc; projectId: string; refreshKey: n
 
   return (
     <div>
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="ワークフローの表示">
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label={tr("ワークフローの表示", "Workflows view")}>
         {VIEWS.map((item) => (
           <Button key={item.id} role="tab" aria-selected={view === item.id} size="sm" variant={view === item.id ? "default" : "outline"} onClick={() => setView(item.id)}>
             <Icon name={item.icon} className="size-3.5" />
-            {item.label}
+            {item.label()}
           </Button>
         ))}
-        <Button size="sm" variant="ghost" aria-label="再読み込み" onClick={changed}>
+        <Button size="sm" variant="ghost" aria-label={tr("再読み込み", "Reload")} onClick={changed}>
           <Icon name="ArrowReloadHorizontal" className="size-3.5" />
         </Button>
       </div>

@@ -4,6 +4,7 @@ import { parse as parseYaml } from "yaml";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { callTaktJson, isAlive, jobLog, jobStatus, stripAnsi, type HostContext } from "../../lib/host-lib.js";
 import type { LiveSnapshot, LiveTail, RunUsageData, SnapshotTask, TailLine, liveHostMethods } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 type Json = Record<string, unknown>;
 
@@ -172,10 +173,10 @@ function toolSummary(input: unknown): string {
 
 function resultSummary(data: Json): string {
   const content = data.content ?? data.output ?? data.result;
-  const prefix = data.isError === true ? "エラー: " : "";
+  const prefix = data.isError === true ? tr("エラー: ", "Error: ") : "";
   // Large results are stored as chunks; only their size is in this record.
   if (content !== null && typeof content === "object" && !Array.isArray(content) && typeof (content as Json).characters === "number") {
-    return `${prefix}出力 ${(content as Json).characters} 文字`;
+    return tr(`${prefix}出力 ${(content as Json).characters} 文字`, `${prefix}Output: ${(content as Json).characters} characters`);
   }
   if (Array.isArray(content)) {
     return prefix + oneLine(content.map((part) => (part !== null && typeof part === "object" ? String((part as Json).text ?? "") : String(part))).join(" "), 160);
@@ -190,14 +191,14 @@ function mapLine(line: string): TailLine | null {
   } catch {
     return null;
   }
-  if (record.kind === "instruction") return { kind: "info", text: "指示を送りました" };
-  if (record.kind === "attempt_result") return { kind: "info", text: `応答を受け取りました（${String(record.status ?? "done")}）` };
+  if (record.kind === "instruction") return { kind: "info", text: tr("指示を送りました", "Sent an instruction") };
+  if (record.kind === "attempt_result") return { kind: "info", text: tr(`応答を受け取りました（${String(record.status ?? "done")}）`, `Received a response (${String(record.status ?? "done")})`) };
   if (record.kind !== "provider_event") return null;
   const event = record.event as Json | undefined;
   const data = (event?.data ?? {}) as Json;
   switch (event?.type) {
     case "init":
-      return { kind: "info", text: `セッション開始${typeof data.model === "string" ? `（${data.model}）` : ""}` };
+      return { kind: "info", text: tr(`セッション開始${typeof data.model === "string" ? `（${data.model}）` : ""}`, `Session started${typeof data.model === "string" ? ` (${data.model})` : ""}`) };
     case "text":
       return typeof data.text === "string" && data.text.trim() !== "" ? { kind: "text", text: data.text.trim().slice(0, 4000) } : null;
     case "tool_use":
@@ -207,7 +208,7 @@ function mapLine(line: string): TailLine | null {
       return summary === "" ? null : { kind: "result", text: summary };
     }
     case "result":
-      return { kind: "info", text: data.success === false ? "応答に失敗しました" : "応答が完了しました" };
+      return { kind: "info", text: data.success === false ? tr("応答に失敗しました", "The response failed") : tr("応答が完了しました", "The response finished") };
     default:
       return null;
   }

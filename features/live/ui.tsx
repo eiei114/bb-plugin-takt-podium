@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { callTakt, EmptyState, ErrorLine, errorText, formatTime, Section, StatusBadge, str, TAKT_CHANGED, useCachedState } from "../../lib/ui";
 import type { Json, Rpc } from "../../lib/ui";
+import { tr, useLang } from "../../lib/i18n";
 import { LIVE_CHANGED } from "./contract";
 import type { LiveTail, OverviewProject, RunUsageData, TailLine } from "./contract";
 
@@ -24,9 +25,9 @@ function duration(ms: number): string {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = total % 60;
-  if (hours > 0) return `${hours}時間${minutes}分`;
-  if (minutes > 0) return `${minutes}分${String(seconds).padStart(2, "0")}秒`;
-  return `${seconds}秒`;
+  if (hours > 0) return tr(`${hours}時間${minutes}分`, `${hours}h ${minutes}m`);
+  if (minutes > 0) return tr(`${minutes}分${String(seconds).padStart(2, "0")}秒`, `${minutes}m ${String(seconds).padStart(2, "0")}s`);
+  return tr(`${seconds}秒`, `${seconds}s`);
 }
 
 function ago(iso: string | null, now: number): string {
@@ -34,10 +35,17 @@ function ago(iso: string | null, now: number): string {
   const value = Date.parse(iso);
   if (Number.isNaN(value)) return "";
   const diff = now - value;
-  if (diff < 60_000) return "たった今";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}分前`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}時間前`;
-  return `${Math.floor(diff / 86_400_000)}日前`;
+  if (diff < 60_000) return tr("たった今", "just now");
+  if (diff < 3_600_000) {
+    const n = Math.floor(diff / 60_000);
+    return tr(`${n}分前`, `${n}m ago`);
+  }
+  if (diff < 86_400_000) {
+    const n = Math.floor(diff / 3_600_000);
+    return tr(`${n}時間前`, `${n}h ago`);
+  }
+  const days = Math.floor(diff / 86_400_000);
+  return tr(`${days}日前`, `${days}d ago`);
 }
 
 function tokens(value: number): string {
@@ -150,7 +158,7 @@ export function LiveRunPanel({ rpc, projectId, runSlug }: { rpc: Rpc; projectId:
   }, [rows]);
 
   if (summary === null) {
-    return error ? <ErrorLine error={error} /> : <p className="mt-3 text-xs text-muted-foreground">実行状況を読み込み中…</p>;
+    return error ? <ErrorLine error={error} /> : <p className="mt-3 text-xs text-muted-foreground">{tr("実行状況を読み込み中…", "Loading run status…")}</p>;
   }
 
   const path = ((summary.currentStepPath as Json[] | undefined) ?? []).map((part) => str(part.step)).filter((part) => part !== "");
@@ -166,22 +174,22 @@ export function LiveRunPanel({ rpc, projectId, runSlug }: { rpc: Rpc; projectId:
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="inline-flex items-center gap-1.5 font-medium">
           <Icon name={running ? "Spinner" : "Check"} className={cn("size-3.5", running ? "animate-spin text-primary" : "text-muted-foreground")} />
-          {running ? "実行中" : "終了しました"}
+          {running ? tr("実行中", "Running") : tr("終了しました", "Finished")}
         </span>
         <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={path.join(" › ")}>
           {path.length > 0 ? path.join(" › ") : str(summary.currentStep)}
         </span>
         {iteration !== null ? (
           <span className="text-xs text-muted-foreground">
-            反復 {iteration}
+            {tr("反復", "Iteration")} {iteration}
             {maxSteps !== null ? ` / ${maxSteps}` : ""}
           </span>
         ) : null}
-        {running && !Number.isNaN(stepStartedAt) ? <span className="text-xs text-muted-foreground">このステップ {duration(now - stepStartedAt)}</span> : null}
+        {running && !Number.isNaN(stepStartedAt) ? <span className="text-xs text-muted-foreground">{tr("このステップ", "This step")} {duration(now - stepStartedAt)}</span> : null}
       </div>
 
       {history.length > 0 ? (
-        <ol className="mt-2 flex flex-wrap gap-1.5" aria-label="完了したステップ">
+        <ol className="mt-2 flex flex-wrap gap-1.5" aria-label={tr("完了したステップ", "Completed steps")}>
           {history.map((entry, index) => (
             <li
               key={`${index}-${str(entry.step)}`}
@@ -202,11 +210,11 @@ export function LiveRunPanel({ rpc, projectId, runSlug }: { rpc: Rpc; projectId:
           stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
         }}
         role="log"
-        aria-label="実行中のステップの出力"
+        aria-label={tr("実行中のステップの出力", "Output of the running step")}
         className="mt-3 max-h-64 overflow-y-auto rounded-md border border-border bg-background p-2 font-mono text-xs leading-5"
       >
         {rows.length === 0 ? (
-          <p className="text-muted-foreground">{tail?.file ? "出力を待っています…" : "このステップの出力はまだありません。"}</p>
+          <p className="text-muted-foreground">{tail?.file ? tr("出力を待っています…", "Waiting for output…") : tr("このステップの出力はまだありません。", "No output for this step yet.")}</p>
         ) : (
           rows.map((row) => (
             <div key={row.id} className={cn("whitespace-pre-wrap break-words", LINE_STYLE[row.kind], row.kind === "result" && "pl-3")}>
@@ -217,7 +225,7 @@ export function LiveRunPanel({ rpc, projectId, runSlug }: { rpc: Rpc; projectId:
         )}
       </div>
       {running && idle !== null && idle > 90 ? (
-        <p className="mt-1 text-xs text-muted-foreground">{duration(idle * 1000)}前から出力がありません。レポート作成や判定の最中かもしれません。</p>
+        <p className="mt-1 text-xs text-muted-foreground">{tr(`${duration(idle * 1000)}前から出力がありません。レポート作成や判定の最中かもしれません。`, `No output for ${duration(idle * 1000)}. It may be writing a report or making a judgment.`)}</p>
       ) : null}
       <ErrorLine error={error} />
     </div>
@@ -293,6 +301,7 @@ export function useTaktBadge(): ExperimentalBadge | null {
   const rpc = useRpc<typeof rpcContract>();
   // live_overview answers from the monitor's memory (cheap); LIVE_CHANGED also reloads it at once.
   const { data } = useOverview(rpc, { pollMs: 30_000 });
+  useLang();
   const navigation = experimental_useSidebarNavigation();
   const onTaktPage = navigation.activeItemId?.endsWith("/takt") === true;
   const [seenAt, setSeenAt] = useState(readSeenAt);
@@ -320,8 +329,8 @@ export function useTaktBadge(): ExperimentalBadge | null {
   }, [onTaktPage, unseen]);
 
   if (!baselineSet) return null;
-  if (unseen > 0 && !onTaktPage) return { count: unseen, tone: "critical", label: `TAKT: 未確認の失敗 ${unseen} 件` };
-  if (running > 0) return { count: running, tone: "neutral", label: `TAKT: 実行中 ${running} 件` };
+  if (unseen > 0 && !onTaktPage) return { count: unseen, tone: "critical", label: tr(`TAKT: 未確認の失敗 ${unseen} 件`, `TAKT: ${unseen} unseen ${unseen === 1 ? "failure" : "failures"}`) };
+  if (running > 0) return { count: running, tone: "neutral", label: tr(`TAKT: 実行中 ${running} 件`, `TAKT: ${running} running`) };
   return null;
 }
 
@@ -363,22 +372,22 @@ export function OverviewTab({ rpc, onOpenProject, onCleanup }: { rpc: Rpc; onOpe
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">TAKT を使っているプロジェクトの状況です。対応が必要なものから順に並びます。</p>
+        <p className="text-xs text-muted-foreground">{tr("TAKT を使っているプロジェクトの状況です。対応が必要なものから順に並びます。", "The status of projects that use TAKT, with those needing attention first.")}</p>
         {archivedCount > 0 ? (
           <Button size="sm" variant={showArchived ? "secondary" : "ghost"} className="ml-auto" onClick={() => setShowArchived((value) => !value)}>
             <Icon name="Archive" className="size-3.5" />
-            アーカイブ済み（{archivedCount}）{showArchived ? "を隠す" : "を表示"}
+            {tr(`アーカイブ済み（${archivedCount}）${showArchived ? "を隠す" : "を表示"}`, `${showArchived ? "Hide" : "Show"} archived (${archivedCount})`)}
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" onClick={reload} disabled={loading} aria-label="再読み込み">
+        <Button size="sm" variant="ghost" onClick={reload} disabled={loading} aria-label={tr("再読み込み", "Reload")}>
           <Icon name={loading ? "Spinner" : "ArrowReloadHorizontal"} className={cn("size-3.5", loading && "animate-spin")} />
         </Button>
       </div>
       <ErrorLine error={error} />
       {data === null ? (
-        error ? null : <EmptyState>読み込み中…</EmptyState>
+        error ? null : <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
       ) : data.projects.length === 0 ? (
-        <EmptyState>TAKT を使っているプロジェクトはまだありません。</EmptyState>
+        <EmptyState>{tr("TAKT を使っているプロジェクトはまだありません。", "No projects use TAKT yet.")}</EmptyState>
       ) : (
         <ul className="mt-3 space-y-2">
           {projects.map((project) => (
@@ -398,24 +407,24 @@ export function OverviewTab({ rpc, onOpenProject, onCleanup }: { rpc: Rpc; onOpe
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{project.name}</span>
-                  <Count label="実行中" value={project.running} tone="primary" />
-                  <Count label="待機" value={project.pending} />
-                  <Count label="失敗" value={project.failed} tone={project.recentFailures.length > 0 ? "danger" : undefined} />
-                  <Count label="停止している可能性" value={project.stale} tone="danger" />
+                  <Count label={tr("実行中", "Running")} value={project.running} tone="primary" />
+                  <Count label={tr("待機", "Pending")} value={project.pending} />
+                  <Count label={tr("失敗", "Failed")} value={project.failed} tone={project.recentFailures.length > 0 ? "danger" : undefined} />
+                  <Count label={tr("停止している可能性", "Possibly stalled")} value={project.stale} tone="danger" />
                   <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                     <Icon name={project.runnerRunning ? "Play" : "Square"} className="size-3" />
-                    {project.runnerRunning ? `ランナー ${project.runnerMode ?? ""}`.trim() : "ランナー停止中"}
+                    {project.runnerRunning ? tr(`ランナー ${project.runnerMode ?? ""}`, `Runner ${project.runnerMode ?? ""}`).trim() : tr("ランナー停止中", "Runner stopped")}
                   </span>
                   <span className="flex shrink-0 gap-1" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
                     {onCleanup ? (
                       <Button size="sm" variant="ghost" className="h-6 px-2 text-xs text-muted-foreground" onClick={() => onCleanup(project.id)}>
                         <Icon name="Trash2" className="size-3" />
-                        片付け
+                        {tr("片付け", "Clean up")}
                       </Button>
                     ) : null}
                     <Button size="sm" variant="ghost" className="h-6 px-2 text-xs text-muted-foreground" onClick={() => setArchive(project.id, !archived.has(project.id))}>
                       <Icon name="Archive" className="size-3" />
-                      {archived.has(project.id) ? "戻す" : "アーカイブ"}
+                      {archived.has(project.id) ? tr("戻す", "Restore") : tr("アーカイブ", "Archive")}
                     </Button>
                   </span>
                 </div>
@@ -444,20 +453,20 @@ export function OverviewTab({ rpc, onOpenProject, onCleanup }: { rpc: Rpc; onOpe
                 ) : null}
                 {project.latestName ? (
                   <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                    最新: <span className="truncate text-foreground">{project.latestName}</span>
+                    {tr("最新:", "Latest:")} <span className="truncate text-foreground">{project.latestName}</span>
                     {project.latestStatus ? <StatusBadge status={project.latestStatus} /> : null}
                     <span className="shrink-0">{ago(project.latestAt, now)}</span>
                   </p>
                 ) : (
-                  <p className="mt-2 text-xs text-muted-foreground">タスクはまだありません。</p>
+                  <p className="mt-2 text-xs text-muted-foreground">{tr("タスクはまだありません。", "No tasks yet.")}</p>
                 )}
-                {project.error ? <p className="mt-1 text-xs text-destructive">最後の更新に失敗しました（表示は前回の内容）: {project.error}</p> : null}
+                {project.error ? <p className="mt-1 text-xs text-destructive">{tr("最後の更新に失敗しました（表示は前回の内容）: ", "The last update failed (showing the previous content): ")}{project.error}</p> : null}
               </div>
             </li>
           ))}
         </ul>
       )}
-      {data?.updatedAt ? <p className="mt-3 text-[11px] text-muted-foreground">更新: {formatTime(data.updatedAt)}（約 1 分ごとに自動で確認）</p> : null}
+      {data?.updatedAt ? <p className="mt-3 text-[11px] text-muted-foreground">{tr(`更新: ${formatTime(data.updatedAt)}（約 1 分ごとに自動で確認）`, `Updated: ${formatTime(data.updatedAt)} (checked automatically about every minute)`)}</p> : null}
     </div>
   );
 }
@@ -506,11 +515,11 @@ export function RunUsage({ rpc, projectId, runSlug }: { rpc: Rpc; projectId: str
 
   if (!usage.recorded) {
     return (
-      <Section title="トークンと費用">
+      <Section title={tr("トークンと費用", "Tokens and cost")}>
         <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
-          <p>この実行には使用量の記録がありません。~/.takt/config.yaml に次の設定を追加すると、今後の実行から記録されます。</p>
+          <p>{tr("この実行には使用量の記録がありません。~/.takt/config.yaml に次の設定を追加すると、今後の実行から記録されます。", "No usage was recorded for this run. Add the following to ~/.takt/config.yaml to record it from future runs.")}</p>
           <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 font-mono text-foreground">{USAGE_HINT}</pre>
-          {usage.missingCalls > 0 ? <p className="mt-2">プロバイダーが使用量を返さなかった呼び出し: {usage.missingCalls} 件</p> : null}
+          {usage.missingCalls > 0 ? <p className="mt-2">{tr(`プロバイダーが使用量を返さなかった呼び出し: ${usage.missingCalls} 件`, `Calls where the provider returned no usage: ${usage.missingCalls}`)}</p> : null}
         </div>
       </Section>
     );
@@ -518,37 +527,37 @@ export function RunUsage({ rpc, projectId, runSlug }: { rpc: Rpc; projectId: str
 
   const { totals } = usage;
   return (
-    <Section title="トークンと費用">
+    <Section title={tr("トークンと費用", "Tokens and cost")}>
       <div className="rounded-lg border border-border bg-card p-3 text-sm">
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <span>
-            入力 <strong>{tokens(totals.inputTokens)}</strong>
+            {tr("入力", "Input")} <strong>{tokens(totals.inputTokens)}</strong>
           </span>
           <span>
-            出力 <strong>{tokens(totals.outputTokens)}</strong>
+            {tr("出力", "Output")} <strong>{tokens(totals.outputTokens)}</strong>
           </span>
           {totals.cachedInputTokens > 0 ? (
             <span>
-              キャッシュ <strong>{tokens(totals.cachedInputTokens)}</strong>
+              {tr("キャッシュ", "Cached")} <strong>{tokens(totals.cachedInputTokens)}</strong>
             </span>
           ) : null}
-          <span title="TAKT の推定値。料金情報がないモデルは「—」です">
-            費用 <strong>{dollars(totals.costUsd)}</strong>
-            {totals.costUsd !== null ? "（推定）" : ""}
+          <span title={tr("TAKT の推定値。料金情報がないモデルは「—」です", "TAKT's estimate. Models without pricing information show \"—\".")}>
+            {tr("費用", "Cost")} <strong>{dollars(totals.costUsd)}</strong>
+            {totals.costUsd !== null ? tr("（推定）", " (estimated)") : ""}
           </span>
         </div>
         {usage.byStep.length > 1 || usage.byStep.some((row) => row.model !== "-") ? (
           <details className="mt-2">
-            <summary className="cursor-pointer text-xs text-muted-foreground">ステップ別</summary>
+            <summary className="cursor-pointer text-xs text-muted-foreground">{tr("ステップ別", "By step")}</summary>
             <div className="mt-1 overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="text-left text-muted-foreground">
                   <tr>
-                    <th className="py-0.5 pr-3 font-normal">ステップ</th>
-                    <th className="py-0.5 pr-3 font-normal">モデル</th>
-                    <th className="py-0.5 pr-3 text-right font-normal">入力</th>
-                    <th className="py-0.5 pr-3 text-right font-normal">出力</th>
-                    <th className="py-0.5 text-right font-normal">費用</th>
+                    <th className="py-0.5 pr-3 font-normal">{tr("ステップ", "Step")}</th>
+                    <th className="py-0.5 pr-3 font-normal">{tr("モデル", "Model")}</th>
+                    <th className="py-0.5 pr-3 text-right font-normal">{tr("入力", "Input")}</th>
+                    <th className="py-0.5 pr-3 text-right font-normal">{tr("出力", "Output")}</th>
+                    <th className="py-0.5 text-right font-normal">{tr("費用", "Cost")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -567,8 +576,8 @@ export function RunUsage({ rpc, projectId, runSlug }: { rpc: Rpc; projectId: str
           </details>
         ) : null}
         <p className="mt-2 text-[11px] text-muted-foreground">
-          出典: {usage.source ? SOURCE_LABEL[usage.source] : ""}
-          {usage.missingCalls > 0 ? ` · 使用量を取得できなかった ${usage.missingCalls} 件の呼び出しは含みません` : ""}
+          {tr("出典:", "Source:")} {usage.source ? SOURCE_LABEL[usage.source] : ""}
+          {usage.missingCalls > 0 ? tr(` · 使用量を取得できなかった ${usage.missingCalls} 件の呼び出しは含みません`, ` · excludes ${usage.missingCalls} ${usage.missingCalls === 1 ? "call" : "calls"} whose usage could not be obtained`) : ""}
         </p>
       </div>
     </Section>

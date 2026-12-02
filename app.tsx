@@ -20,6 +20,7 @@ import { DirectorPage } from "./features/director/ui";
 import { InboxPage, useInboxBadge } from "./features/inbox/ui";
 import { ThreadRowWork, useDirectorWorkBadge, useThreadRowWork } from "./features/director/work-ui";
 import { TAKT_ICON, TaktIcon } from "./lib/takt-icon";
+import { LangSwitch, tr, useLang } from "./lib/i18n";
 
 // ---------------------------------------------------------------------------
 // Page
@@ -61,6 +62,11 @@ function readStoredView(): View {
 
 function TaktPage({ subPath }: { subPath: string }) {
   const rpc = useRpc<typeof rpcContract>();
+  const { lang } = useLang();
+  // The server and the hosts make their messages in the page's language.
+  useEffect(() => {
+    rpc.call("set_lang", { lang }).catch(() => undefined);
+  }, [rpc, lang]);
   const navigate = useBbNavigate();
   const inboxBadge = useInboxBadge();
   const [projects, setProjects] = useCachedState<ProjectRef[]>("takt:projects");
@@ -161,22 +167,23 @@ function TaktPage({ subPath }: { subPath: string }) {
   const project = projects?.find((candidate) => candidate.id === projectId) ?? null;
 
   return (
-    <div className="h-full min-h-0 flex-1 overflow-y-auto">
+    <div key={lang} className="h-full min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto box-border w-full max-w-4xl px-4 pb-6 pt-3 md:px-5 md:pt-4">
-        <div className="mb-1.5 flex justify-end">
+        <div className="mb-1.5 flex items-center justify-end gap-2">
+          <LangSwitch />
           <span
             className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-px text-[10px] leading-4 text-amber-700 dark:text-amber-400"
-            title="TAKT Podium は実験版の非公式プラグインです。動作や画面は予告なく変わることがあります。"
+            title={tr("TAKT Podium は実験版の非公式プラグインです。動作や画面は予告なく変わることがあります。", "TAKT Podium is an experimental, unofficial plugin. Features and screens may change without notice.")}
           >
-            実験版
+            {tr("実験版", "Experimental")}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="tablist" aria-label="TAKT" className="flex rounded-md border border-border p-0.5">
             {(
               [
-                ["inbox", "受信箱", "Mail"],
-                ["all", "全体", "Bot"],
+                ["inbox", tr("受信箱", "Inbox"), "Mail"],
+                ["all", tr("全体", "Overview"), "Bot"],
               ] as const
             ).map(([value, label, icon]) => (
               <button
@@ -205,18 +212,18 @@ function TaktPage({ subPath }: { subPath: string }) {
                   setProjectId(value);
                   if (!projectView) setView("tasks");
                 }}
-                label="プロジェクト"
+                label={tr("プロジェクト", "Project")}
                 options={projects.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
               />
             ) : null}
-            <div role="tablist" aria-label="プロジェクト" className="flex">
+            <div role="tablist" aria-label={tr("プロジェクト", "Project")} className="flex">
               {(
                 [
-                  ["tasks", "タスク"],
-                  ["manager", "マネージャー"],
-                  ["workflows", "ワークフロー"],
-                  ["sweep", "お掃除"],
-                  ["settings", "設定"],
+                  ["tasks", tr("タスク", "Tasks")],
+                  ["manager", tr("マネージャー", "Manager")],
+                  ["workflows", tr("ワークフロー", "Workflows")],
+                  ["sweep", tr("お掃除", "Cleanup")],
+                  ["settings", tr("設定", "Settings")],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -232,7 +239,7 @@ function TaktPage({ subPath }: { subPath: string }) {
               ))}
             </div>
           </div>
-          <Button size="sm" variant="ghost" onClick={() => setRefreshKey((key) => key + 1)} aria-label="再読み込み">
+          <Button size="sm" variant="ghost" onClick={() => setRefreshKey((key) => key + 1)} aria-label={tr("再読み込み", "Reload")}>
             <Icon name="ArrowReloadHorizontal" className="size-3.5" />
           </Button>
         </div>
@@ -241,7 +248,7 @@ function TaktPage({ subPath }: { subPath: string }) {
             <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{project?.root ?? ""}</p>
             <Button size="sm" disabled={!projectId} onClick={() => setChatDraft(chatDraft === null ? "" : null)}>
               <Icon name="MessageSquare" className="size-3.5" />
-              TAKT と話す
+              {tr("TAKT と話す", "Talk to TAKT")}
             </Button>
           </div>
         ) : null}
@@ -254,13 +261,13 @@ function TaktPage({ subPath }: { subPath: string }) {
               if (chatDraft.trim() !== "") openChat(chatDraft.trim(), firstLine(chatDraft).slice(0, 60) || "TAKT");
             }}
           >
-            <Textarea value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} rows={3} placeholder="TAKT に相談したいこと。/go でタスクにできます。" aria-label="TAKT への最初のメッセージ" />
+            <Textarea value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} rows={3} placeholder={tr("TAKT に相談したいこと。/go でタスクにできます。", "What you want to ask TAKT. Use /go to turn it into a task.")} aria-label={tr("TAKT への最初のメッセージ", "First message to TAKT")} />
             <div className="mt-2 flex justify-end gap-2">
               <Button type="button" size="sm" variant="ghost" onClick={() => setChatDraft(null)}>
-                やめる
+                {tr("やめる", "Cancel")}
               </Button>
               <Button type="submit" size="sm" disabled={chatDraft.trim() === ""}>
-                スレッドを開く
+                {tr("スレッドを開く", "Open thread")}
               </Button>
             </div>
           </form>
@@ -275,7 +282,7 @@ function TaktPage({ subPath }: { subPath: string }) {
             <div className="space-y-8">
               <DirectorPage embedded />
               <section>
-                <h2 className="mb-2 text-sm font-semibold">プロジェクト</h2>
+                <h2 className="mb-2 text-sm font-semibold">{tr("プロジェクト", "Projects")}</h2>
                 <OverviewTab
                   rpc={rpc}
                   onOpenProject={(id) => {
@@ -291,9 +298,9 @@ function TaktPage({ subPath }: { subPath: string }) {
               </section>
             </div>
           ) : projects === null ? (
-            <EmptyState>プロジェクトを読み込み中…</EmptyState>
+            <EmptyState>{tr("プロジェクトを読み込み中…", "Loading projects…")}</EmptyState>
           ) : !projectId ? (
-            <EmptyState>bb にプロジェクトがありません。</EmptyState>
+            <EmptyState>{tr("bb にプロジェクトがありません。", "There are no projects in bb.")}</EmptyState>
           ) : tab === "tasks" ? (
             <TasksTab key={projectId} rpc={rpc} projectId={projectId} refreshKey={refreshKey} onChat={openChat} newTaskWorkflow={newTaskWorkflow} cleanupKey={cleanupKey} />
           ) : tab === "manager" ? (

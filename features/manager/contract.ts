@@ -2,6 +2,7 @@
 // (`gh pr list`, `takt merge`, `takt caccia`) run as detached jobs.
 // Goals themselves go through the core takt_call RPC (takt-mcp goal tools).
 import { z } from "zod";
+import { tr } from "../../lib/lang.js";
 
 export const daemonStatusSchema = z.object({
   running: z.boolean(),
@@ -50,7 +51,7 @@ export const prItemSchema = z.object({
 export type PrItem = z.infer<typeof prItemSchema>;
 
 /** Values go to the takt CLI as arguments; none may look like an option. */
-const plain = z.string().trim().min(1).max(200).refine((value) => !value.startsWith("-"), "先頭に「-」は使えません");
+const plain = z.string().trim().min(1).max(200).refine((value) => !value.startsWith("-"), { error: () => tr("先頭に「-」は使えません", "Cannot start with \"-\"") });
 
 export const MERGE_WORKFLOWS = ["merge-prepare", "merge-review", "merge-review-fix", "merge-review-fix-simple", "merge-review-ci"] as const;
 

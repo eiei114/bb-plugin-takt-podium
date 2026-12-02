@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { formatTime, useBadgeRefresh } from "../../lib/ui";
+import { tr, useLang } from "../../lib/i18n";
 import type { WorkState } from "./contract";
 
 export const CHAT_PROVIDER_IDS = ["acp-takt-director", "acp-takt-manager"];
@@ -19,10 +20,10 @@ export function ago(iso: string | null | undefined): string {
   if (!iso) return "";
   const diff = Date.now() - Date.parse(iso);
   if (!Number.isFinite(diff)) return "";
-  if (diff < 60_000) return "たった今";
-  if (diff < HOUR_MS) return `${Math.floor(diff / 60_000)}分前`;
-  if (diff < 24 * HOUR_MS) return `${Math.floor(diff / HOUR_MS)}時間前`;
-  if (diff < 30 * 24 * HOUR_MS) return `${Math.floor(diff / (24 * HOUR_MS))}日前`;
+  if (diff < 60_000) return tr("たった今", "just now");
+  if (diff < HOUR_MS) { const n = Math.floor(diff / 60_000); return tr(`${n}分前`, `${n}m ago`); }
+  if (diff < 24 * HOUR_MS) { const n = Math.floor(diff / HOUR_MS); return tr(`${n}時間前`, `${n}h ago`); }
+  if (diff < 30 * 24 * HOUR_MS) { const n = Math.floor(diff / (24 * HOUR_MS)); return tr(`${n}日前`, `${n}d ago`); }
   return formatTime(iso);
 }
 
@@ -31,9 +32,9 @@ export function elapsed(iso: string | null | undefined): string {
   if (!iso) return "";
   const diff = Date.now() - Date.parse(iso);
   if (!Number.isFinite(diff) || diff < 60_000) return "";
-  if (diff < HOUR_MS) return `${Math.floor(diff / 60_000)}分`;
-  if (diff < 24 * HOUR_MS) return `${Math.floor(diff / HOUR_MS)}時間`;
-  return `${Math.floor(diff / (24 * HOUR_MS))}日`;
+  if (diff < HOUR_MS) { const n = Math.floor(diff / 60_000); return tr(`${n}分`, `${n}m`); }
+  if (diff < 24 * HOUR_MS) { const n = Math.floor(diff / HOUR_MS); return tr(`${n}時間`, `${n}h`); }
+  { const n = Math.floor(diff / (24 * HOUR_MS)); return tr(`${n}日`, `${n}d`); }
 }
 
 /** Waiting since `iso`: info under an hour, warning under a day, critical after. */
@@ -62,12 +63,13 @@ export const TONE_CHIP: Record<WorkState["tone"], string> = {
 const ICON: Record<WorkState["state"], string> = { working: "Spinner", waiting: "AlertTriangle", failed: "AlertTriangle", done: "Check", idle: "Check" };
 
 function tooltip(work: WorkState): string {
-  const parts = [work.label, work.detail, work.busy && work.state !== "working" ? "作業も進行中" : null, work.since ? `${ago(work.since)}から（${formatTime(work.since)}）` : null, work.lastAt ? `最後の動き: ${ago(work.lastAt)}` : null];
+  const parts = [work.label, work.detail, work.busy && work.state !== "working" ? tr("作業も進行中", "Work is also in progress") : null, work.since ? tr(`${ago(work.since)}から（${formatTime(work.since)}）`, `since ${ago(work.since)} (${formatTime(work.since)})`) : null, work.lastAt ? tr(`最後の動き: ${ago(work.lastAt)}`, `Last activity: ${ago(work.lastAt)}`) : null];
   return parts.filter(Boolean).join(" · ");
 }
 
 /** The state with its age: "作業中 12分", "あなた待ち 3時間" (yellow / red), "失敗 2日前". Idle shows its last activity. */
 export function WorkBadge({ work, className }: { work: WorkState | null | undefined; className?: string }) {
+  useLang();
   if (!work) return null;
   if (work.state === "idle") {
     return work.lastAt ? <span className={cn("shrink-0 text-[10px] text-muted-foreground", className)} title={tooltip(work)}>{ago(work.lastAt)}</span> : null;
@@ -76,7 +78,7 @@ export function WorkBadge({ work, className }: { work: WorkState | null | undefi
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-1", className)} title={tooltip(work)}>
       {/* Waiting for you (or failed) does not stop running work: keep the wheel turning beside it. */}
-      {work.busy && work.state !== "working" ? <Icon name="Spinner" className="size-3 animate-spin text-primary" aria-label="作業中" /> : null}
+      {work.busy && work.state !== "working" ? <Icon name="Spinner" className="size-3 animate-spin text-primary" aria-label={tr("作業中", "Working")} /> : null}
       <span className={cn("inline-flex items-center gap-1 rounded px-1 text-[10px] leading-4", TONE_CHIP[work.tone])}>
         <Icon name={ICON[work.state]} className={cn("size-3", work.state === "working" && "animate-spin")} />
         {work.label}
@@ -128,6 +130,7 @@ export function useThreadRowWork(input: { threads: readonly RowThread[] }): Reco
 }
 
 export function ThreadRowWork({ thread, data }: { thread: RowThread; data: Record<string, WorkState> }) {
+  useLang();
   const work = data[thread.id];
   if (!work) return null;
   return <WorkBadge work={work} />;
@@ -138,10 +141,11 @@ export function ThreadRowWork({ thread, data }: { thread: RowThread; data: Recor
 
 export function useDirectorWorkBadge(): ExperimentalBadge | null {
   const rpc = useRpc<typeof rpcContract>();
+  useLang();
   const [summary, setSummary] = useState<{ working: number; failed: number } | null>(null);
   useBadgeRefresh(() => rpc.call("work_summary", {}).then((result) => setSummary(result)), 20_000);
   if (!summary) return null;
-  if (summary.failed > 0) return { count: summary.failed, tone: "critical", label: `TAKT: 失敗したゴール ${summary.failed} 件` };
-  if (summary.working > 0) return { text: "作業中", tone: "neutral", label: `TAKT: 作業中 ${summary.working} 件` };
+  if (summary.failed > 0) return { count: summary.failed, tone: "critical", label: tr(`TAKT: 失敗したゴール ${summary.failed} 件`, `TAKT: ${summary.failed} failed ${summary.failed === 1 ? "goal" : "goals"}`) };
+  if (summary.working > 0) return { text: tr("作業中", "Working"), tone: "neutral", label: tr(`TAKT: 作業中 ${summary.working} 件`, `TAKT: ${summary.working} working`) };
   return null;
 }

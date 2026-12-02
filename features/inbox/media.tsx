@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { Rpc } from "../../lib/ui";
+import { tr } from "../../lib/i18n";
 import type { InboxItem, InboxMedia } from "./contract";
 
 const EXT = "png|jpe?g|gif|webp|svg|mp4|webm|mov|html?";
@@ -90,35 +91,35 @@ export function useItemMedia(rpc: Rpc, item: InboxItem): { refs: MediaRef[]; med
   return { refs, media };
 }
 
-type Shown = { kind: Kind; src: string | null; html: string | null; label: string };
+type Shown = { kind: Kind; src: string | null; html: string | null; label: string; failed?: boolean };
 
 function shownOf(entry: MediaRef, media: Map<string, InboxMedia>): Shown | null {
   if (entry.remote) return entry.kind === "other" ? null : { kind: entry.kind, src: entry.ref, html: null, label: entry.ref };
   const loaded = media.get(entry.ref);
   if (!loaded) return { kind: entry.kind, src: null, html: null, label: entry.ref };
-  return { kind: loaded.kind, src: loaded.dataUrl, html: loaded.html, label: loaded.error ? `${entry.ref}（${loaded.error}）` : entry.ref };
+  return { kind: loaded.kind, src: loaded.dataUrl, html: loaded.html, label: loaded.error ? tr(`${entry.ref}（${loaded.error}）`, `${entry.ref} (${loaded.error})`) : entry.ref, failed: Boolean(loaded.error) };
 }
 
 function Preview({ shown, large = false }: { shown: Shown; large?: boolean }) {
   const box = large ? "max-h-[85vh] max-w-[90vw]" : "max-h-56 w-full";
   if (shown.kind === "image") {
-    return shown.src ? <img src={shown.src} alt={shown.label} className={cn("rounded bg-muted object-contain", box)} /> : <Placeholder label={shown.label} />;
+    return shown.src ? <img src={shown.src} alt={shown.label} className={cn("rounded bg-muted object-contain", box)} /> : <Placeholder label={shown.label} failed={shown.failed} />;
   }
   if (shown.kind === "video") {
-    return shown.src ? <video src={shown.src} controls autoPlay={large} className={cn("rounded bg-black", box)} /> : <Placeholder label={shown.label} />;
+    return shown.src ? <video src={shown.src} controls autoPlay={large} className={cn("rounded bg-black", box)} /> : <Placeholder label={shown.label} failed={shown.failed} />;
   }
   if (shown.kind === "html") {
     if (shown.html !== null) return <iframe title={shown.label} srcDoc={shown.html} sandbox="allow-scripts" className={cn("rounded border border-border bg-white", large ? "h-[85vh] w-[90vw]" : "h-56 w-full")} />;
     if (shown.src) return <iframe title={shown.label} src={shown.src} sandbox="allow-scripts allow-same-origin" className={cn("rounded border border-border bg-white", large ? "h-[85vh] w-[90vw]" : "h-56 w-full")} />;
-    return <Placeholder label={shown.label} />;
+    return <Placeholder label={shown.label} failed={shown.failed} />;
   }
-  return <Placeholder label={shown.label} />;
+  return <Placeholder label={shown.label} failed={shown.failed} />;
 }
 
-function Placeholder({ label }: { label: string }) {
+function Placeholder({ label, failed = false }: { label: string; failed?: boolean }) {
   return (
     <div className="flex h-24 w-full items-center justify-center rounded border border-dashed border-border px-2 text-center text-[11px] text-muted-foreground">
-      {label.includes("（") ? label : `${label} を読み込み中…`}
+      {failed ? label : tr(`${label} を読み込み中…`, `Loading ${label}…`)}
     </div>
   );
 }
@@ -156,11 +157,11 @@ export function Lightbox({ shown, onClose }: { shown: Shown; onClose: () => void
         <span className="max-w-[70vw] truncate">{shown.label}</span>
         {shown.src && shown.src.startsWith("http") ? (
           <a href={shown.src} target="_blank" rel="noreferrer" className="underline">
-            新しいタブで開く
+            {tr("新しいタブで開く", "Open in new tab")}
           </a>
         ) : null}
         <Button size="sm" variant="outline" onClick={onClose}>
-          閉じる（Esc）
+          {tr("閉じる（Esc）", "Close (Esc)")}
         </Button>
       </div>
     </div>
@@ -181,7 +182,7 @@ export function MediaGallery({ refs, media, skip = [] }: { refs: MediaRef[]; med
             const shown = shownOf(entry, media)!;
             return (
               <figure key={entry.ref} className="group relative">
-                <button type="button" className="block w-full" onClick={() => setOpen(shown)} aria-label={`${shown.label} を拡大`}>
+                <button type="button" className="block w-full" onClick={() => setOpen(shown)} aria-label={tr(`${shown.label} を拡大`, `Enlarge ${shown.label}`)}>
                   {shown.kind === "html" ? (
                     <div className="pointer-events-none">
                       <Preview shown={shown} />
@@ -238,7 +239,7 @@ export function OptionCards({
         return (
           <div key={option} className={cn("rounded-lg border p-2", recommended ? "border-primary" : "border-border", armedValue === option && "ring-2 ring-amber-500")}>
             {shown ? (
-              <button type="button" className="block w-full" onClick={() => setOpen(shown)} aria-label={`${option} を拡大`}>
+              <button type="button" className="block w-full" onClick={() => setOpen(shown)} aria-label={tr(`${option} を拡大`, `Enlarge ${option}`)}>
                 {shown.kind === "html" ? (
                   <div className="pointer-events-none">
                     <Preview shown={shown} />
@@ -251,9 +252,9 @@ export function OptionCards({
             <div className="mt-2 flex items-center gap-2">
               <span className="rounded bg-muted px-1.5 text-[11px]">{index + 1}</span>
               <span className="min-w-0 flex-1 truncate text-sm">{option}</span>
-              {recommended ? <span className="shrink-0 text-[11px] text-primary">おすすめ</span> : null}
+              {recommended ? <span className="shrink-0 text-[11px] text-primary">{tr("おすすめ", "Recommended")}</span> : null}
               <Button size="sm" variant={recommended ? "default" : "outline"} onClick={() => onChoose(option)}>
-                {armedValue === option ? "もう一度押して確定" : "これにする"}
+                {armedValue === option ? tr("もう一度押して確定", "Press again to confirm") : tr("これにする", "Choose this")}
               </Button>
             </div>
           </div>

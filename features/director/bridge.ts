@@ -15,6 +15,7 @@
 // String.raw: keep backticks and dollar-brace out of it.
 import { findTaktRoot, runCommand, type HostContext } from "../../lib/host-lib.js";
 import { parseBridgeOutput } from "../tasks/bridge.js";
+import { lang, tr } from "../../lib/lang.js";
 
 export const DIRECTOR_SOURCE = String.raw`
 import * as fs from "node:fs";
@@ -25,6 +26,7 @@ import { pathToFileURL } from "node:url";
 
 const MARK = "@@BB_RESULT@@ ";
 const input = JSON.parse(process.env.BB_TAKT_INPUT || "{}");
+const tr = (ja, en) => (input.uiLang === "ja" ? ja : en);
 const root = process.env.BB_TAKT_ROOT;
 const load = (p) => import(pathToFileURL(path.join(root, "dist", p)).href);
 
@@ -321,16 +323,16 @@ async function tell() {
   const { configDirectory } = await context();
   const status = await providerStatus(configDirectory);
   if (!status.director.ok) {
-    return { accepted: false, operationId: null, message: "ディレクターは " + (status.director.effective || "未設定のプロバイダ") + " では動きません（Claude か OpenCode が必要）" };
+    return { accepted: false, operationId: null, message: tr("ディレクターは ", "The Director does not work with ") + (status.director.effective || tr("未設定のプロバイダ", "an unset provider")) + tr(" では動きません（Claude か OpenCode が必要）", " (Claude or OpenCode is required)") };
   }
   if (!status.director.installed) {
     const missing = status.sdk[status.director.effective] || {};
-    return { accepted: false, operationId: null, message: status.director.effective + " の SDK（" + (missing.managed || status.director.effective) + "）が入っていません。ディレクターのページの「インストール」から入れてください" };
+    return { accepted: false, operationId: null, message: tr(status.director.effective + " の SDK（" + (missing.managed || status.director.effective) + "）が入っていません。ディレクターのページの「インストール」から入れてください", "The " + status.director.effective + " SDK (" + (missing.managed || status.director.effective) + ") is not installed. Install it from \"Install\" on the Director page") };
   }
   const ipc = await load("features/manager/conversationIpcClient.js");
   const model = chatModel("director", status.director.chat);
   if (status.director.chat === "opencode" && !model) {
-    return { accepted: false, operationId: null, message: "opencode はモデルの指定が必要です。ディレクターのチャットで /model provider/model を指定してください" };
+    return { accepted: false, operationId: null, message: tr("opencode はモデルの指定が必要です。ディレクターのチャットで /model provider/model を指定してください", "opencode needs a model. Specify one in the Director chat with /model provider/model") };
   }
   const overrides = status.director.chat ? (model ? { provider: status.director.chat, model: model } : { provider: status.director.chat }) : undefined;
   const client = new ipc.ConversationIpcClient({ kind: "daemon" }, overrides);
@@ -344,7 +346,7 @@ async function tell() {
     }
     const result = await client.submit({ kind: "message", text: input.text });
     if (result.kind === "error") return { accepted: false, operationId: null, message: result.message };
-    return { accepted: true, operationId: result.operationId, message: "Director に送りました" };
+    return { accepted: true, operationId: result.operationId, message: tr("Director に送りました", "Sent to the Director") };
   } finally {
     client.close();
   }
@@ -422,7 +424,7 @@ async function decideProposal() {
     }
     const state = client.getSnapshot().state;
     if (!state || !state.pending || state.pending.revision !== input.revision) {
-      return { ok: false, message: "登録案が更新されたか、すでにありません。受信箱を再読み込みしてください" };
+      return { ok: false, message: tr(tr("登録案が更新されたか、すでにありません。受信箱を再読み込みしてください", "The proposal was updated or no longer exists. Reload the Inbox"), "The proposal was updated or no longer exists. Reload the Inbox") };
     }
     let operationId = null;
     const submitted = await client.submit({ kind: input.approve ? "approve_summary" : "dismiss_summary", revision: input.revision, conversationId: state.conversationId }, (id) => {
@@ -436,13 +438,13 @@ async function decideProposal() {
       if (item) {
         const result = item.result;
         if (result.kind === "error") return { ok: false, message: result.message };
-        if (result.kind === "goal_registered") return { ok: true, message: "ゴールを登録しました: " + result.goal.objective };
-        return { ok: true, message: result.message || (input.approve ? "登録しました" : "取り下げました") };
+        if (result.kind === "goal_registered") return { ok: true, message: tr("ゴールを登録しました: ", "Goal registered: ") + result.goal.objective };
+        return { ok: true, message: result.message || (input.approve ? tr("登録しました", "Registered") : tr("取り下げました", "Withdrawn")) };
       }
       await client.refresh().catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    return { ok: true, message: "送りました（結果は会話で確認してください）" };
+    return { ok: true, message: tr(tr("送りました（結果は会話で確認してください）", "Sent (check the conversation for the result)"), "Sent (check the conversation for the result)") };
   } finally {
     client.close();
   }
@@ -505,9 +507,9 @@ async function conversations() {
           let reply = null;
           if (outcome && outcome.kind === "completed") {
             const done = outcome.result || {};
-            reply = done.kind === "goal_registered" ? "ゴールを登録しました: " + (done.goal && done.goal.objective) : done.message || null;
+            reply = done.kind === "goal_registered" ? tr("ゴールを登録しました: ", "Goal registered: ") + (done.goal && done.goal.objective) : done.message || null;
           } else if (outcome && (outcome.kind === "failed" || outcome.kind === "interrupted")) {
-            reply = outcome.message || "中断しました";
+            reply = outcome.message || tr("中断しました", "Interrupted");
           }
           entry.lastAt = latest.at;
           entry.lastText = String(reply || human || "").replace(/\s+/g, " ").slice(0, 200);
@@ -579,16 +581,16 @@ run().then(
 
 export async function runDirectorBridge<T>(_context: HostContext, op: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const root = findTaktRoot();
-  if (!root) throw new Error("takt が見つかりません（PATH を確認してください）");
+  if (!root) throw new Error(tr("takt が見つかりません（PATH を確認してください）", "takt was not found (check your PATH)"));
   const result = await runCommand("node", ["--input-type=module", "-e", DIRECTOR_SOURCE], {
     cwd: root,
     ...(signal ? { signal } : {}),
-    env: { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ ...input, op }) },
+    env: { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ ...input, op, uiLang: lang() }) },
     timeoutMs: 60_000,
   });
   const { value, rest } = parseBridgeOutput(result.output);
   if (value === null) {
-    throw new Error(`TAKT のディレクターを読めませんでした（TAKT の更新で変わった可能性があります）${rest ? `: ${rest.split("\n").slice(-3).join(" / ")}` : ""}`);
+    throw new Error(tr("TAKT のディレクターを読めませんでした（TAKT の更新で変わった可能性があります）", "Could not load the TAKT Director (it may have changed in a TAKT update)") + (rest ? `: ${rest.split("\n").slice(-3).join(" / ")}` : ""));
   }
   const error = (value as { __error?: unknown }).__error;
   if (typeof error === "string") throw new Error(error);

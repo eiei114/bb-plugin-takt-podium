@@ -19,6 +19,11 @@ import { attachHostHandlers } from "./features/attach/host.js";
 import { directorHostHandlers } from "./features/director/host.js";
 import { inboxHostHandlers } from "./features/inbox/host.js";
 import { workflowsHostHandlers } from "./features/workflows/host.js";
+import { langHostHandlers } from "./features/lang/host.js";
+import { loadSavedLang } from "./lib/lang-node.js";
+
+// Messages made here use the language the page chose last (lang.json), until it tells again.
+loadSavedLang();
 
 const watched = new Map<string, Promise<unknown>>();
 
@@ -70,6 +75,7 @@ export default experimental_defineHostEntry({
     ...inboxHostHandlers(),
     ...sweepHostHandlers(),
     ...attachHostHandlers(),
+    ...langHostHandlers(),
   },
   dispose: async () => {
     closeAllMcp();

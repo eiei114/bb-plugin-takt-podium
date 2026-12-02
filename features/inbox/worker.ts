@@ -132,7 +132,7 @@ async function main() {
         }
         update[question.key] = value
           ? { value: value, reason: typeof answer.reason === "string" ? answer.reason.trim() : "", confidence: ["high", "medium", "low"].includes(answer.confidence) ? answer.confidence : "medium", at: at, provider: ctx.providerType, error: null }
-          : { value: null, reason: "", confidence: null, at: at, provider: ctx.providerType, error: "おすすめを作成できませんでした" };
+          : { value: null, reason: "", confidence: null, at: at, provider: ctx.providerType, error: input.uiLang === "ja" ? "おすすめを作成できませんでした" : "Could not create a recommendation" };
       }
       save(update);
     } catch (error) {

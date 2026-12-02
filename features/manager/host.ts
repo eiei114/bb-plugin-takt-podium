@@ -5,6 +5,7 @@ import { delimiter, dirname, join } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { childEnv, isAlive, jobStatus, runCommand, startJob, stopJob, stripAnsi, type HostContext } from "../../lib/host-lib.js";
 import type { DaemonStatus, PrFlow, PrItem, managerHostMethods } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 /** Job records live under <dataDir>/<kind>/<hash(key)>/. */
 const DAEMON_KIND = "manager-daemon";
@@ -108,11 +109,11 @@ function coderabbitState(reviews: unknown): PrItem["coderabbit"] {
 
 async function prList(cwd: string, signal: AbortSignal): Promise<{ prs: PrItem[]; error: string | null }> {
   const gh = await findGh();
-  if (gh === null) return { prs: [], error: "gh（GitHub CLI）が見つかりません。インストールして gh auth login を済ませてください。" };
+  if (gh === null) return { prs: [], error: tr("gh（GitHub CLI）が見つかりません。インストールして gh auth login を済ませてください。", "gh (GitHub CLI) not found. Install it and run gh auth login.") };
   const fields = "number,title,author,headRefName,baseRefName,isDraft,labels,reviewDecision,mergeable,statusCheckRollup,updatedAt,url,latestReviews";
   me ??= await exec(gh, ["api", "user", "--jq", ".login"], { cwd, env: withGhOnPath(gh), signal }).then((out) => (out.code === 0 ? out.stdout.trim() || null : null), () => null);
   const result = await exec(gh, ["pr", "list", "--state", "open", "--limit", "50", "--json", fields], { cwd, env: withGhOnPath(gh), signal });
-  if (result.code !== 0) return { prs: [], error: stripAnsi(result.stderr).trim().split("\n").slice(0, 4).join("\n") || "gh pr list が失敗しました。" };
+  if (result.code !== 0) return { prs: [], error: stripAnsi(result.stderr).trim().split("\n").slice(0, 4).join("\n") || tr("gh pr list が失敗しました。", "gh pr list failed.") };
   const rows = JSON.parse(result.stdout || "[]") as Array<Record<string, unknown>>;
   const prs = rows.map((row): PrItem => ({
     number: Number(row.number),
@@ -151,7 +152,7 @@ function flowArgs(flow: PrFlow): { args: string[]; mode: string } {
     return { args, mode: `merge #${flow.pr}` };
   }
   const hasFilter = flow.author || flow.labels.length > 0 || flow.base || flow.head || flow.managedByTakt;
-  if (!flow.text && !hasFilter) throw new Error("PR 番号、選択テキスト、絞り込み条件のどれかが必要です");
+  if (!flow.text && !hasFilter) throw new Error(tr("PR 番号、選択テキスト、絞り込み条件のどれかが必要です", "A PR number, selection text or a filter is required"));
   if (flow.author) args.push("--author", flow.author);
   for (const label of flow.labels) args.push("--label", label);
   if (flow.base) args.push("--base", flow.base);
@@ -161,7 +162,7 @@ function flowArgs(flow: PrFlow): { args: string[]; mode: string } {
   if (flow.includeDraft) args.push("--include-draft");
   if (flow.concurrency !== undefined) args.push("--concurrency", String(flow.concurrency));
   if (flow.text) args.push("--", flow.text);
-  return { args, mode: flow.text ? "merge（AI 選択）" : "merge（条件）" };
+  return { args, mode: flow.text ? tr("merge（AI 選択）", "merge (AI selection)") : tr("merge（条件）", "merge (filter)") };
 }
 
 export function managerHostHandlers(): HostHandlersFor<typeof managerHostMethods> {
@@ -169,7 +170,7 @@ export function managerHostHandlers(): HostHandlersFor<typeof managerHostMethods
     daemon_status: (_input, context) => daemonStatus(context),
     daemon_start: async (_input, context) => {
       const current = await daemonStatus(context);
-      if (current.running) throw new Error(`daemon はすでに動いています（pid ${current.pid}${current.resident ? "、常駐" : "、非常駐"}）。常駐にするには先に停止してください。`);
+      if (current.running) throw new Error(tr(`daemon はすでに動いています（pid ${current.pid}${current.resident ? "、常駐" : "、非常駐"}）。常駐にするには先に停止してください。`, `The daemon is already running (pid ${current.pid}${current.resident ? ", resident" : ", not resident"}). Stop it first to make it resident.`));
       // Foreground `takt daemon --resident`, kept alive as a detached job.
       startJob(context, { kind: DAEMON_KIND, key: "global", mode: "daemon", cwd: homedir(), script: 'takt "$@"', args: ["daemon", "--resident"] });
       for (let attempt = 0; attempt < 20; attempt += 1) {

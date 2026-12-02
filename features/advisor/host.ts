@@ -15,6 +15,7 @@ import { findTaktRoot, hashKey, jobStatus, startJob, stopJob, type HostContext }
 import { runBridge } from "../tasks/bridge.js";
 import type { AdvisorResult, AdvisorState, AdvisorTask, advisorHostMethods } from "./contract.js";
 import { ADVISOR_SOURCE } from "./worker.js";
+import { lang, tr } from "../../lib/lang.js";
 
 const KIND = "advisor";
 
@@ -127,7 +128,7 @@ function state(context: HostContext, cwd: string): AdvisorState {
       phase: interrupted ? "failed" : raw.phase,
       provider: raw.provider ?? null,
       model: raw.model ?? null,
-      error: interrupted ? (raw.error ?? "見直しが途中で止まりました") : (raw.error ?? null),
+      error: interrupted ? (raw.error ?? tr("見直しが途中で止まりました", "The review stopped partway")) : (raw.error ?? null),
       notes: Array.isArray(raw.notes) ? raw.notes : [],
       order: Array.isArray(raw.order) ? raw.order : null,
       tasks: raw.tasks.map((task) => {
@@ -138,7 +139,7 @@ function state(context: HostContext, cwd: string): AdvisorState {
         return {
           ...task,
           status,
-          error: interrupted && task.status !== "done" ? (task.error ?? "見直しが途中で止まりました") : task.error,
+          error: interrupted && task.status !== "done" ? (task.error ?? tr("見直しが途中で止まりました", "The review stopped partway")) : task.error,
           applied: acted?.action === "applied",
           dismissed: acted?.action === "dismissed",
           gone: now === undefined,
@@ -174,11 +175,11 @@ function start(context: HostContext, cwd: string, names: string[] | null): { sta
     const file = join(base, "requests.json");
     const requested = readJsonFile<string[]>(file) ?? [];
     writeJsonFile(file, Array.from(new Set([...requested, ...(names && names.length > 0 ? names : ["*"])])));
-    return { started: false, queued: true, message: "見直し中です。終わりしだい、続けて見直します" };
+    return { started: false, queued: true, message: tr("見直し中です。終わりしだい、続けて見直します", "A review is running. It will review again as soon as it finishes") };
   }
   const root = findTaktRoot();
-  if (!root) throw new Error("takt が見つかりません（PATH を確認してください）");
-  if (readQueue(cwd).length === 0) return { started: false, queued: false, message: "見直す対象の待機中タスクがありません" };
+  if (!root) throw new Error(tr("takt が見つかりません（PATH を確認してください）", "takt not found (check your PATH)"));
+  if (readQueue(cwd).length === 0) return { started: false, queued: false, message: tr("見直す対象の待機中タスクがありません", "No pending tasks to review") };
   startJob(context, {
     kind: KIND,
     key: cwd,
@@ -186,9 +187,9 @@ function start(context: HostContext, cwd: string, names: string[] | null): { sta
     cwd,
     script: 'exec node --input-type=module -e "$1"',
     args: [ADVISOR_SOURCE],
-    env: { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ cwd, names: names ?? [], out: join(base, "result.json") }) },
+    env: { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ uiLang: lang(), cwd, names: names ?? [], out: join(base, "result.json") }) },
   });
-  return { started: true, queued: false, message: "見直しを始めました" };
+  return { started: true, queued: false, message: tr("見直しを始めました", "Review started") };
 }
 
 async function bridgeAction(context: HostContext, cwd: string, op: string, input: Json, signal: AbortSignal): Promise<{ ok: boolean; message: string }> {
@@ -202,10 +203,10 @@ export function advisorHostHandlers(): HostHandlersFor<typeof advisorHostMethods
     advisor_start: ({ cwd, names }, context) => start(context, cwd, names),
     advisor_stop: ({ cwd }, context) => {
       const job = stopJob(context, KIND, cwd);
-      return { ok: true, message: job.running ? "止めています…" : "止めました" };
+      return { ok: true, message: job.running ? tr("止めています…", "Stopping…") : tr("止めました", "Stopped") };
     },
     advisor_apply: async ({ cwd, name, instruction, workflow }, context) => {
-      if (instruction === null && workflow === null) return { ok: false, message: "適用するものがありません" };
+      if (instruction === null && workflow === null) return { ok: false, message: tr("適用するものがありません", "Nothing to apply") };
       const result = await bridgeAction(context, cwd, "pending_update", { name, instruction, workflow }, context.signal);
       if (result.ok) decide(context, cwd, name, "applied");
       return result;
@@ -218,7 +219,7 @@ export function advisorHostHandlers(): HostHandlersFor<typeof advisorHostMethods
     advisor_reorder: ({ cwd, order }, context) => bridgeAction(context, cwd, "pending_reorder", { order }, context.signal),
     advisor_dismiss: ({ cwd, name }, context) => {
       decide(context, cwd, name, "dismissed");
-      return { ok: true, message: "この推奨を閉じました" };
+      return { ok: true, message: tr("この推奨を閉じました", "Dismissed this recommendation") };
     },
   };
 }

@@ -78,7 +78,10 @@ export const piPackageSchema = z.object({
   version: z.string().nullable(),
   url: z.string().nullable(),
   weeklyDownloads: z.number().nullable(),
+  /** Why it is listed (shown as is, in the display language). */
   reason: z.string(),
+  /** Which group it belongs to: a search hit, the user's own Pi, this project's stack, or popular. */
+  source: z.enum(["search", "mine", "project", "popular"]),
 });
 export type PiPackage = z.infer<typeof piPackageSchema>;
 

@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { ATTACH_CHUNK, ATTACH_EXTENSIONS, ATTACH_MAX_BYTES } from "../features/attach/contract";
 import { errorText, type Rpc } from "./ui";
+import { tr } from "./i18n";
 
 export interface Attached {
   key: string;
@@ -66,12 +67,12 @@ export function formatSize(bytes: number): string {
 export function withAttachments(text: string, attached: Attached[]): string {
   const ready = attached.filter((entry) => entry.path !== null);
   if (ready.length === 0) return text.trim();
-  const label = (entry: Attached) => (entry.kind === "image" ? "画像" : entry.kind === "video" ? "動画" : "ファイル");
+  const label = (entry: Attached) => (entry.kind === "image" ? tr("画像", "Image") : entry.kind === "video" ? tr("動画", "Video") : tr("ファイル", "File"));
   const lines = [
-    "添付ファイル（パスのファイルを開いて確認してください）:",
+    tr("添付ファイル（パスのファイルを開いて確認してください）:", "Attached files (open the files at these paths to check them):"),
     ...ready.map((entry) => `- ${label(entry)}: ${entry.path}`),
   ];
-  if (ready.some((entry) => entry.kind === "video")) lines.push("動画をそのまま見られないときは、ffmpeg などで要所の静止画を取り出して確認してください。");
+  if (ready.some((entry) => entry.kind === "video")) lines.push(tr("動画をそのまま見られないときは、ffmpeg などで要所の静止画を取り出して確認してください。", "If you cannot view a video as is, extract still frames of the key moments with ffmpeg or similar and check those."));
   return [text.trim(), lines.join("\n")].filter(Boolean).join("\n\n");
 }
 
@@ -136,11 +137,11 @@ export function useAttachments(rpc: Rpc, projectId: string | null, worktreePath?
       for (const file of files) {
         const name = nameOf(file);
         if (!name) {
-          refused.push(`${file.name || "（名前なし）"}: 画像・動画・PDF のみ添付できます`);
+          refused.push(`${file.name || tr("（名前なし）", "(no name)")}: ${tr("画像・動画・PDF のみ添付できます", "Only images, videos and PDFs can be attached")}`);
           continue;
         }
         if (file.size > ATTACH_MAX_BYTES) {
-          refused.push(`${file.name}: 1 GB を超えています`);
+          refused.push(`${file.name}: ${tr("1 GB を超えています", "Larger than 1 GB")}`);
           continue;
         }
         const kind = kindOf(file);
@@ -228,9 +229,9 @@ export function AttachButton({ state, label = true, disabled = false }: { state:
           event.target.value = "";
         }}
       />
-      <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => input.current?.click()} aria-label="画像・動画を添付（貼り付け・ドロップでも）">
+      <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => input.current?.click()} aria-label={tr("画像・動画を添付（貼り付け・ドロップでも）", "Attach images or videos (you can also paste or drop them)")}>
         <Icon name="Plus" className="size-3.5" />
-        {label ? "画像・動画" : null}
+        {label ? tr("画像・動画", "Images and videos") : null}
       </Button>
     </>
   );
@@ -253,9 +254,9 @@ export function AttachmentList({ state }: { state: AttachmentState }) {
           )}
           <span className="min-w-0 truncate">{entry.name}</span>
           <span className="shrink-0 text-muted-foreground">
-            {entry.error ? "失敗" : entry.path ? formatSize(entry.size) : `${Math.floor((entry.sent / Math.max(entry.size, 1)) * 100)}%`}
+            {entry.error ? tr("失敗", "Failed") : entry.path ? formatSize(entry.size) : `${Math.floor((entry.sent / Math.max(entry.size, 1)) * 100)}%`}
           </span>
-          <button type="button" className="shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => state.remove(entry.key)} aria-label={`${entry.name} を外す`}>
+          <button type="button" className="shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => state.remove(entry.key)} aria-label={tr(`${entry.name} を外す`, `Remove ${entry.name}`)}>
             <Icon name="CircleX" className="size-3.5" />
           </button>
         </span>

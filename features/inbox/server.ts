@@ -9,18 +9,20 @@ import type { DirectorConversation, DirectorHistory, DirectorInquiry, DirectorOv
 import type { LiveSnapshot } from "../live/contract.js";
 import type { InboxItem, InboxProposal, QuestionForAi, StoredRecommendation, inboxRpcMethods } from "./contract.js";
 import { inboxBadgeEntries } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 const LIST_TTL_MS = 8_000;
 const COUNT_TTL_MS = 15_000;
 
 /** Question types TAKT routes to a person on purpose: accepting needs a second press. */
-const CAUTION: Record<string, string> = {
-  permission: "権限の許可",
-  irreversible: "取り消せない操作",
-  agreement: "合意内容の変更",
-  humanFact: "あなたにしか分からない情報",
-  humanTask: "あなたにしかできない作業",
-};
+const caution = (type: string): string | undefined =>
+  ({
+    permission: tr("権限の許可", "Granting permission"),
+    irreversible: tr("取り消せない操作", "Irreversible action"),
+    agreement: tr("合意内容の変更", "Change to an agreement"),
+    humanFact: tr("あなたにしか分からない情報", "Information only you know"),
+    humanTask: tr("あなたにしかできない作業", "Work only you can do"),
+  })[type];
 
 type Ref =
   | { type: "question"; hostId: string; repositoryDirectory: string; goalId: string; questionId: string; kind: string; recommendation: string | null; options: string[] }
@@ -62,11 +64,11 @@ function questionItem(hostId: string, inquiry: DirectorInquiry, projects: Projec
   const recommendation = operation
     ? null
     : takt
-      ? { value: takt, reason: "マネージャーのおすすめ", source: "takt" as const, confidence: null }
+      ? { value: takt, reason: tr("マネージャーのおすすめ", "Recommended by the manager"), source: "takt" as const, confidence: null }
       : ai
         ? { value: ai.value!, reason: ai.reason, source: "ai" as const, confidence: ai.confidence }
         : null;
-  const caution = operation ? "作業の依頼（完了したら承認）" : inquiry.questionType ? (CAUTION[inquiry.questionType] ?? null) : null;
+  const cautionText = operation ? tr("作業の依頼（完了したら承認）", "Work request (approve when done)") : inquiry.questionType ? (caution(inquiry.questionType) ?? null) : null;
   const item: InboxItem = {
     id,
     kind: "question",
@@ -74,16 +76,16 @@ function questionItem(hostId: string, inquiry: DirectorInquiry, projects: Projec
     project: project?.name ?? basename(inquiry.repositoryDirectory),
     repositoryDirectory: inquiry.repositoryDirectory,
     context: inquiry.objective,
-    title: operation ? "作業の依頼" : "質問",
+    title: operation ? tr("作業の依頼", "Work request") : tr("質問", "Question"),
     body: inquiry.body,
     createdAt: inquiry.createdAt,
-    caution: caution ?? (ai?.confidence === "low" ? "AI の推測（確度が低い）" : null),
+    caution: cautionText ?? (ai?.confidence === "low" ? tr("AI の推測（確度が低い）", "AI guess (low confidence)") : null),
     options: inquiry.options,
     recommendation,
     recommending: !operation && !recommendation && running,
     recommendationNote: operation ? null : !recommendation && stored?.error ? stored.error : null,
-    acceptLabel: operation ? "完了した" : "おすすめで回答",
-    rejectLabel: operation ? "できなかった" : null,
+    acceptLabel: operation ? tr("完了した", "Done") : tr("おすすめで回答", "Answer with recommendation"),
+    rejectLabel: operation ? tr("できなかった", "Couldn't do it") : null,
     canWrite: !operation,
     projectId: project?.id ?? null,
     link: null,
@@ -103,17 +105,17 @@ function proposalItem(hostId: string, anchor: ProjectRef, proposal: InboxProposa
       severity: null,
       project: project?.name ?? basename(proposal.repositoryDirectory),
       repositoryDirectory: proposal.repositoryDirectory,
-      context: proposal.director ? "ディレクターの登録案" : "マネージャーの登録案",
-      title: proposal.objective || "ゴールの登録案",
+      context: proposal.director ? tr("ディレクターの登録案", "Director proposal") : tr("マネージャーの登録案", "Manager proposal"),
+      title: proposal.objective || tr("ゴールの登録案", "Goal proposal"),
       body: proposal.text,
       createdAt: proposal.updatedAt,
       caution: null,
       options: [],
-      recommendation: { value: "登録する", reason: "登録すると、担当のマネージャーがこのゴールの作業を始めます。", source: "takt", confidence: null },
+      recommendation: { value: tr("登録する", "Register"), reason: tr("登録すると、担当のマネージャーがこのゴールの作業を始めます。", "Once registered, the responsible manager starts working on this goal."), source: "takt", confidence: null },
       recommending: false,
       recommendationNote: null,
-      acceptLabel: "登録する",
-      rejectLabel: "取り下げる",
+      acceptLabel: tr("登録する", "Register"),
+      rejectLabel: tr("取り下げる", "Withdraw"),
       canWrite: false,
       projectId: project?.id ?? anchor.id,
       link: { kind: proposal.director ? "director" : "manager", projectId: project?.id ?? anchor.id, repositoryDirectory: proposal.repositoryDirectory },
@@ -128,11 +130,11 @@ function adviceItem(project: ProjectRef, task: AdvisorTask, summary: string | nu
   const workflow = advice.workflow !== null && advice.workflow !== task.original.workflow ? advice.workflow : null;
   const changes = Boolean(advice.instruction) || workflow !== null;
   const lines: string[] = [];
-  if (workflow) lines.push(`**ワークフロー:** ${task.original.workflow ?? "（既定）"} → ${workflow}${advice.workflowReason ? `（${advice.workflowReason}）` : ""}`);
-  if (advice.concerns.length > 0) lines.push("", "**懸念**", ...advice.concerns.map((concern) => `- ${concern}`));
-  if (advice.split) lines.push("", `**分割の提案:** ${advice.split.map((part) => part.title || part.instruction.slice(0, 30)).join(" / ")}（タスク画面から分割できます）`);
-  if (advice.instruction) lines.push("", "**書き直した指示書**", "", advice.instruction);
-  else lines.push("", "**今の指示**", "", task.original.instruction);
+  if (workflow) lines.push(tr(`**ワークフロー:** ${task.original.workflow ?? "（既定）"} → ${workflow}${advice.workflowReason ? `（${advice.workflowReason}）` : ""}`, `**Workflow:** ${task.original.workflow ?? "(default)"} → ${workflow}${advice.workflowReason ? ` (${advice.workflowReason})` : ""}`));
+  if (advice.concerns.length > 0) lines.push("", tr("**懸念**", "**Concerns**"), ...advice.concerns.map((concern) => `- ${concern}`));
+  if (advice.split) lines.push("", tr(`**分割の提案:** ${advice.split.map((part) => part.title || part.instruction.slice(0, 30)).join(" / ")}（タスク画面から分割できます）`, `**Suggested split:** ${advice.split.map((part) => part.title || part.instruction.slice(0, 30)).join(" / ")} (you can split it from the Tasks screen)`));
+  if (advice.instruction) lines.push("", tr("**書き直した指示書**", "**Rewritten instructions**"), "", advice.instruction);
+  else lines.push("", tr("**今の指示**", "**Current instructions**"), "", task.original.instruction);
   return {
     item: {
       id: `a|${project.id}|${task.name}|${task.fingerprint}`,
@@ -141,21 +143,21 @@ function adviceItem(project: ProjectRef, task: AdvisorTask, summary: string | nu
       project: project.name,
       repositoryDirectory: project.root,
       context: summary ?? task.name,
-      title: changes ? "実行前の推奨" : "実行前の確認",
+      title: changes ? tr("実行前の推奨", "Pre-run recommendation") : tr("実行前の確認", "Pre-run check"),
       body: lines.join("\n"),
       createdAt: null,
       caution: null,
       options: [],
       recommendation: {
-        value: changes ? (advice.instruction && workflow ? "指示とワークフローを適用" : advice.instruction ? "書き直した指示を適用" : `ワークフローを ${workflow} に変更`) : "このまま実行",
+        value: changes ? (advice.instruction && workflow ? tr("指示とワークフローを適用", "Apply instructions and workflow") : advice.instruction ? tr("書き直した指示を適用", "Apply rewritten instructions") : tr(`ワークフローを ${workflow} に変更`, `Change workflow to ${workflow}`)) : tr("このまま実行", "Run as is"),
         reason: advice.concerns[0] ?? advice.workflowReason ?? "",
         source: "review",
         confidence: null,
       },
       recommending: false,
       recommendationNote: null,
-      acceptLabel: changes ? "適用する" : "確認済みにする",
-      rejectLabel: changes ? "このままにする" : null,
+      acceptLabel: changes ? tr("適用する", "Apply") : tr("確認済みにする", "Mark as checked"),
+      rejectLabel: changes ? tr("このままにする", "Keep as is") : null,
       canWrite: false,
       projectId: project.id,
       link: { kind: "page", projectId: project.id, subPath: `${project.id}/tasks` },
@@ -169,12 +171,13 @@ function adviceItem(project: ProjectRef, task: AdvisorTask, summary: string | nu
 const SINCE_KEY = "inbox:since";
 const DISMISSED_KEY = "inbox:dismissed";
 const DISMISS_KEEP_MS = 30 * 86_400_000;
-const NOTICE_TITLE: Record<string, string> = {
-  completed: "タスクが完了しました",
-  failed: "タスクが失敗しました",
-  exceeded: "タスクがステップ上限に達しました",
-  pr_failed: "PR の作成に失敗しました",
-};
+const noticeTitle = (status: string): string | undefined =>
+  ({
+    completed: tr("タスクが完了しました", "Task completed"),
+    failed: tr("タスクが失敗しました", "Task failed"),
+    exceeded: tr("タスクがステップ上限に達しました", "Task reached the step limit"),
+    pr_failed: tr("PR の作成に失敗しました", "Failed to create the PR"),
+  })[status];
 
 async function noticeState(api: ServerApi): Promise<{ since: string; dismissed: Record<string, string> }> {
   let since = await api.bb.storage.kv.get<string>(SINCE_KEY);
@@ -196,21 +199,21 @@ export async function dismissNotice(api: ServerApi, id: string): Promise<void> {
 }
 
 function notice(item: Omit<InboxItem, "kind" | "severity" | "caution" | "options" | "recommendation" | "recommending" | "recommendationNote" | "acceptLabel" | "rejectLabel" | "canWrite"> & { severity?: InboxItem["severity"] }): InboxItem {
-  return { severity: null, ...item, kind: "notice", caution: null, options: [], recommendation: null, recommending: false, recommendationNote: null, acceptLabel: "確認した", rejectLabel: null, canWrite: false };
+  return { severity: null, ...item, kind: "notice", caution: null, options: [], recommendation: null, recommending: false, recommendationNote: null, acceptLabel: tr("確認した", "Got it"), rejectLabel: null, canWrite: false };
 }
 
 function taskNotices(project: ProjectRef, snapshot: LiveSnapshot, since: string): InboxItem[] {
   return snapshot.tasks
-    .filter((task) => task.finishedAt && NOTICE_TITLE[task.status] && task.finishedAt >= since)
+    .filter((task) => task.finishedAt && noticeTitle(task.status) && task.finishedAt >= since)
     .map((task) =>
       notice({
         id: `n|task|${project.id}|${task.name}|${task.finishedAt}`,
         project: project.name,
         repositoryDirectory: project.root,
         context: task.name,
-        title: NOTICE_TITLE[task.status]!,
+        title: noticeTitle(task.status)!,
         severity: task.status === "completed" ? null : "error",
-        body: `**${task.name}**${task.workflow ? `（ワークフロー: ${task.workflow}）` : ""}`,
+        body: `**${task.name}**${task.workflow ? tr(`（ワークフロー: ${task.workflow}）`, ` (workflow: ${task.workflow})`) : ""}`,
         createdAt: task.finishedAt,
         projectId: project.id,
         link: { kind: "page", projectId: project.id, subPath: `${project.id}/tasks` },
@@ -232,9 +235,9 @@ function conversationNotices(anchor: ProjectRef, conversations: DirectorConversa
         id: `n|conv|${conversation.id}|${conversation.lastAt}`,
         project: manager ? manager.name : null,
         repositoryDirectory: repository ?? null,
-        context: conversation.kind === "director" ? "ディレクター" : `マネージャー（${manager!.name}）`,
-        title: conversation.kind === "director" ? "ディレクターから連絡が届きました" : "マネージャーから連絡が届きました",
-        body: conversation.lastText || "（本文なし）",
+        context: conversation.kind === "director" ? tr("ディレクター", "Director") : tr(`マネージャー（${manager!.name}）`, `Manager (${manager!.name})`),
+        title: conversation.kind === "director" ? tr("ディレクターから連絡が届きました", "A message from the director") : tr("マネージャーから連絡が届きました", "A message from the manager"),
+        body: conversation.lastText || tr("（本文なし）", "(no text)"),
         createdAt: conversation.lastAt,
         projectId: project?.id ?? anchor.id,
         link:
@@ -256,8 +259,8 @@ function directorNotices(anchor: ProjectRef, history: DirectorHistory | null, si
         id: `n|dn|${String(entry.id)}`,
         project: null,
         repositoryDirectory: null,
-        context: "ディレクター",
-        title: entry.managerResultOperationId ? "マネージャーへの依頼の結果" : "ディレクターからの通知",
+        context: tr("ディレクター", "Director"),
+        title: entry.managerResultOperationId ? tr("マネージャーへの依頼の結果", "Result of a request to the manager") : tr("ディレクターからの通知", "Notification from the director"),
         body: String(entry.preview ?? ""),
         createdAt: String(entry.recordedAt),
         projectId: anchor.id,
@@ -291,7 +294,7 @@ async function build(api: ServerApi, autoRecommend: boolean): Promise<Built> {
     ]);
     const [overview, proposals, recommendations, advisors] = await Promise.all([
       host.call("director_overview", { cwd: anchor.root, extraRepositories: onHost.map((project) => project.root) }, options).catch((cause: unknown) => {
-        errors.push(`質問: ${cause instanceof Error ? cause.message : String(cause)}`);
+        errors.push(`${tr("質問", "Questions")}: ${cause instanceof Error ? cause.message : String(cause)}`);
         return null as DirectorOverview | null;
       }),
       host.call("inbox_proposals", { cwd: anchor.root }, options).catch(() => ({ proposals: [] as InboxProposal[] })),
@@ -327,7 +330,7 @@ async function build(api: ServerApi, autoRecommend: boolean): Promise<Built> {
           for (const item of items) if (item.kind === "question" && !item.recommendation && missing.some((question) => item.id.endsWith(question.key))) item.recommending = true;
         }
       } catch (cause) {
-        errors.push(`AI のおすすめ: ${cause instanceof Error ? cause.message : String(cause)}`);
+        errors.push(`${tr("AI のおすすめ", "AI recommendations")}: ${cause instanceof Error ? cause.message : String(cause)}`);
       }
     }
     recommending ||= recommendations.running;
@@ -417,40 +420,40 @@ export function inboxRpcHandlers(api: ServerApi): RpcHandlersFor<typeof inboxRpc
     inbox_act: async ({ id, action, value }) => {
       let ref = cache.get(api)?.refs.get(id);
       if (!ref) ref = (await fresh(false, 0)).refs.get(id);
-      if (!ref) return { ok: false, message: "この項目はすでにありません（ほかの画面で処理された可能性があります）" };
+      if (!ref) return { ok: false, message: tr("この項目はすでにありません（ほかの画面で処理された可能性があります）", "This item no longer exists (it may have been handled on another screen)") };
       cache.delete(api);
       if (ref.type === "notice") {
         await dismissNotice(api, id);
-        return { ok: true, message: "確認済みにしました" };
+        return { ok: true, message: tr("確認済みにしました", "Marked as checked") };
       }
       const options = { hostId: ref.hostId };
       switch (ref.type) {
         case "question": {
           let answer: { text: string; report?: "completed" | "unable" };
           if (ref.kind === "operation_request") {
-            if (action !== "accept" && action !== "reject") return { ok: false, message: "作業の依頼には「完了した」か「できなかった」で回答してください" };
+            if (action !== "accept" && action !== "reject") return { ok: false, message: tr("作業の依頼には「完了した」か「できなかった」で回答してください", "Answer a work request with \"Done\" or \"Couldn't do it\"") };
             answer = { report: action === "accept" ? "completed" : "unable", text: value ?? "" };
           } else if (action === "accept") {
-            if (!ref.recommendation) return { ok: false, message: "おすすめがまだありません。選択肢を選ぶか、回答を入力してください" };
+            if (!ref.recommendation) return { ok: false, message: tr("おすすめがまだありません。選択肢を選ぶか、回答を入力してください", "There is no recommendation yet. Choose an option or type an answer") };
             answer = { text: ref.recommendation };
           } else if (action === "choose" || action === "answer") {
-            if (!value || value.trim() === "") return { ok: false, message: "回答が空です" };
-            if (action === "choose" && !ref.options.includes(value)) return { ok: false, message: "選択肢にない回答です" };
+            if (!value || value.trim() === "") return { ok: false, message: tr("回答が空です", "The answer is empty") };
+            if (action === "choose" && !ref.options.includes(value)) return { ok: false, message: tr("選択肢にない回答です", "That answer is not one of the options") };
             answer = { text: value.trim() };
           } else {
-            return { ok: false, message: "この質問は却下できません（「あとで」で後回しにできます）" };
+            return { ok: false, message: tr("この質問は却下できません（「あとで」で後回しにできます）", "This question cannot be rejected (you can postpone it with \"Later\")") };
           }
           const result = await host.call("takt_call", { cwd: ref.repositoryDirectory, tool: "takt_answer_goal_question", args: { goalId: ref.goalId, questionId: ref.questionId, answer } }, options);
-          return { ok: result.ok, message: result.ok ? "回答しました" : result.text || "回答できませんでした" };
+          return { ok: result.ok, message: result.ok ? tr("回答しました", "Answered") : result.text || tr("回答できませんでした", "Could not answer") };
         }
         case "proposal": {
-          if (action !== "accept" && action !== "reject") return { ok: false, message: "登録案は「登録する」か「取り下げる」で決めてください" };
+          if (action !== "accept" && action !== "reject") return { ok: false, message: tr("登録案は「登録する」か「取り下げる」で決めてください", "Decide a proposal with \"Register\" or \"Withdraw\"") };
           return host.call("inbox_decide_proposal", { cwd: ref.anchor, assignment: ref.assignment, revision: ref.revision, approve: action === "accept" }, options);
         }
         case "advice": {
           if (action === "accept" && ref.changes) return host.call("advisor_apply", { cwd: ref.root, name: ref.name, instruction: ref.instruction, workflow: ref.workflow }, options);
           if (action === "accept" || action === "reject") return host.call("advisor_dismiss", { cwd: ref.root, name: ref.name }, options);
-          return { ok: false, message: "推奨は「適用する」か「このままにする」で決めてください" };
+          return { ok: false, message: tr("推奨は「適用する」か「このままにする」で決めてください", "Decide a recommendation with \"Apply\" or \"Keep as is\"") };
         }
       }
     },

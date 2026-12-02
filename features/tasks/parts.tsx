@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Select, str, type Json, type Rpc } from "../../lib/ui";
 import { callTakt } from "../../lib/ui";
 import type { TaskResult } from "./contract";
+import { tr } from "../../lib/i18n";
 
 /** A labelled row of buttons; the label says what the group does. */
 export function ActionGroup({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -39,11 +40,11 @@ export function ConfirmBar({
   onCancel: () => void;
 }) {
   return (
-    <div role="alertdialog" aria-label="確認" className="mt-3 rounded border border-border bg-background p-2">
+    <div role="alertdialog" aria-label={tr("確認", "Confirm")} className="mt-3 rounded border border-border bg-background p-2">
       <p className="whitespace-pre-wrap text-sm">{message}</p>
       <div className="mt-2 flex justify-end gap-2">
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-          やめる
+          {tr("やめる", "Cancel")}
         </Button>
         <Button size="sm" variant={destructive ? "destructive" : "default"} disabled={busy} onClick={onConfirm}>
           {confirmLabel}
@@ -58,7 +59,7 @@ export function PanelFrame({ title, onClose, children }: { title: string; onClos
     <div className="mt-3 rounded border border-border bg-background">
       <div className="flex items-center justify-between border-b border-border px-2 py-1">
         <span className="text-xs font-medium">{title}</span>
-        <Button size="icon" variant="ghost" className="size-6" aria-label="閉じる" onClick={onClose}>
+        <Button size="icon" variant="ghost" className="size-6" aria-label={tr("閉じる", "Close")} onClick={onClose}>
           <Icon name="CircleX" className="size-3.5" />
         </Button>
       </div>
@@ -71,7 +72,7 @@ export function TextViewer({ title, text, markdown, onClose }: { title: string; 
   return (
     <PanelFrame title={title} onClose={onClose}>
       <div className="max-h-[28rem] overflow-auto">
-        {markdown ? <Markdown content={text || "（空）"} /> : <pre className="whitespace-pre-wrap text-[11px]">{text || "（空）"}</pre>}
+        {markdown ? <Markdown content={text || tr("（空）", "(empty)")} /> : <pre className="whitespace-pre-wrap text-[11px]">{text || tr("（空）", "(empty)")}</pre>}
       </div>
     </PanelFrame>
   );
@@ -100,7 +101,7 @@ export function ResultNote({ result }: { result: TaskResult | null }) {
 
 /** One file's patch with added / removed lines coloured. */
 export function PatchView({ patch }: { patch: string }) {
-  if (patch.trim() === "") return <p className="p-2 text-xs text-muted-foreground">（差分なし。バイナリファイルか、内容に変更がありません）</p>;
+  if (patch.trim() === "") return <p className="p-2 text-xs text-muted-foreground">{tr("（差分なし。バイナリファイルか、内容に変更がありません）", "(No diff. The file is binary or has no changes.)")}</p>;
   return (
     <pre className="max-h-96 overflow-auto bg-muted/40 p-2 text-[11px] leading-relaxed">
       {patch.split("\n").map((line, index) => (
@@ -161,7 +162,7 @@ export function useThreadProvider(): [string, (value: string) => void] {
 }
 
 export function ProviderSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return <Select value={value} onChange={onChange} label="スレッドのエージェント" options={THREAD_PROVIDERS} />;
+  return <Select value={value} onChange={onChange} label={tr("スレッドのエージェント", "Thread agent")} options={THREAD_PROVIDERS} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -180,5 +181,5 @@ export async function readRunText(rpc: Rpc, projectId: string, args: Json, key: 
     if (typeof next !== "number" || chunk === "") return text;
     offset = next;
   }
-  return `${text}\n…（以降は省略）`;
+  return tr(`${text}\n…（以降は省略）`, `${text}\n… (rest omitted)`);
 }

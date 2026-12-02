@@ -23,6 +23,8 @@ import { updateRpcMethods } from "./features/update/contract.js";
 import { advisorRpcMethods } from "./features/advisor/contract.js";
 import { attachRpcMethods } from "./features/attach/contract.js";
 import { attachRpcHandlers } from "./features/attach/server.js";
+import { langRpcMethods } from "./features/lang/contract.js";
+import { langRpcHandlers, langSetup } from "./features/lang/server.js";
 import { advisorRpcHandlers } from "./features/advisor/server.js";
 import { directorRpcMethods } from "./features/director/contract.js";
 import { directorRpcHandlers, directorSetup } from "./features/director/server.js";
@@ -32,6 +34,7 @@ import { inboxRpcHandlers } from "./features/inbox/server.js";
 import { updateRpcHandlers, updateSetup } from "./features/update/server.js";
 import { workflowsRpcMethods } from "./features/workflows/contract.js";
 import { workflowsRpcHandlers, workflowsSetup } from "./features/workflows/server.js";
+import { tr } from "./lib/lang.js";
 
 export { TAKT_CHANGED } from "./lib/server-api.js";
 export type { ProjectRef } from "./lib/server-api.js";
@@ -94,6 +97,7 @@ export const rpcContract = defineRpcContract({
   ...inboxRpcMethods,
   ...sweepRpcMethods,
   ...attachRpcMethods,
+  ...langRpcMethods,
 });
 
 export default async function plugin(bb: BbPluginApi) {
@@ -144,7 +148,7 @@ export default async function plugin(bb: BbPluginApi) {
       const key = kind === "director" ? `chat:director:${project.hostId}` : `chat:manager:${project.hostId}:${managerId ?? target}`;
       const label = name ?? target.split("/").filter(Boolean).at(-1) ?? project.name;
       // The thread names itself after what it is about once you ask something (the chat agent).
-      const title = kind === "director" ? "TAKT ディレクター" : `${label} · マネージャー`;
+      const title = kind === "director" ? tr("TAKT ディレクター", "TAKT Director") : tr(`${label} · マネージャー`, `${label} · Manager`);
       if (fresh !== true) {
         const saved = await bb.storage.kv.get<string>(key);
         if (saved) {
@@ -234,8 +238,10 @@ export default async function plugin(bb: BbPluginApi) {
     ...inboxRpcHandlers(api),
     ...sweepRpcHandlers(api),
     ...attachRpcHandlers(api),
+    ...langRpcHandlers(api),
   }, MUTATING_RPCS), MUTATING_RPCS, () => api.invalidate("action")));
 
+  await langSetup(api);
   liveSetup(api);
   workflowsSetup(api);
   managerSetup(api);

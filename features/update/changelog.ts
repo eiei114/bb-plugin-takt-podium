@@ -5,6 +5,7 @@
 // bullet entries. Breaking entries start with `**BREAKING:**` (older ones
 // with `BREAKING:`).
 import type { Changelog } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 export function parseVersion(version: string): [number, number, number, string] | null {
   const match = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(version.trim());
@@ -54,11 +55,11 @@ export function affectsOf(text: string, setup: UserSetup): string[] {
   const affects: string[] = [];
   for (const [provider, profiles] of setup.providers) {
     const pattern = PROVIDER_PATTERNS[provider] ?? new RegExp(`(?<![\\w-])${provider.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, "i");
-    if (pattern.test(text)) affects.push(`${provider}（プロファイル: ${profiles.join(", ") || "-"}）`);
+    if (pattern.test(text)) affects.push(tr(`${provider}（プロファイル: ${profiles.join(", ") || "-"}）`, `${provider} (profiles: ${profiles.join(", ") || "-"})`));
   }
   for (const key of setup.keys) {
     // Keys with an underscore or a dot are specific enough to match as text.
-    if (/[_.]/.test(key) && text.includes(key)) affects.push(`設定: ${key}`);
+    if (/[_.]/.test(key) && text.includes(key)) affects.push(tr(`設定: ${key}`, `Setting: ${key}`));
   }
   return affects;
 }

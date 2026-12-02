@@ -45,8 +45,8 @@ function fingerprint(instruction, workflow) {
 function message(error) {
   return error instanceof Error ? error.message : String(error);
 }
-function clip(text, limit) {
-  return text.length > limit ? text.slice(0, limit) + "\n…（以下略）" : text;
+function clip(text, limit, ja) {
+  return text.length > limit ? text.slice(0, limit) + (ja ? "\n…（以下略）" : "\n… (truncated)") : text;
 }
 
 /** The task's instruction as TAKT reads it: order.md, content_file, or inline content. */
@@ -185,7 +185,7 @@ function analysisPrompt(lang, candidates, tasks, targets) {
       "PR: " + (task.record.auto_pr ? "yes" : "no"),
     ];
     const mark = targets.has(task.name) ? "" : (ja ? " ［参考：見直し済み］" : " [context only: already reviewed]");
-    lines.push("", "### " + (index + 1) + ". " + task.name + " (" + options.join(", ") + ")" + mark, clip(task.instruction, MAX_INSTRUCTION));
+    lines.push("", "### " + (index + 1) + ". " + task.name + " (" + options.join(", ") + ")" + mark, clip(task.instruction, MAX_INSTRUCTION, ja));
   });
   if (targets.size < tasks.length) {
     lines.push("", ja

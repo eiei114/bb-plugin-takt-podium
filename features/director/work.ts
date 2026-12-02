@@ -9,6 +9,7 @@
 // when that conversation needs you again or starts working.
 import type { ServerApi } from "../../lib/server-api.js";
 import type { ChatThreadState, DirectorConversation, DirectorOverview, WorkState } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 const HOUR_MS = 3_600_000;
 const SNAPSHOT_TTL_MS = 10_000;
@@ -91,40 +92,40 @@ export function workOf(conversationId: string | null, snapshot: HostSnapshot, st
   const busy = Boolean(conversation?.running) || active.some((goal) => goal.work.running > 0 || goal.work.pending > 0);
   const failed = active.find((goal) => goal.work.failedTask);
   if (failed?.work.failedTask) {
-    return { state: "failed", since: failed.work.failedTask.at ?? lastAt, tone: "critical", label: "失敗", detail: `${failed.work.failedTask.name}（${failed.work.failedTask.status}）`, lastAt, busy };
+    return { state: "failed", since: failed.work.failedTask.at ?? lastAt, tone: "critical", label: tr("失敗", "Failed"), detail: tr(`${failed.work.failedTask.name}（${failed.work.failedTask.status}）`, `${failed.work.failedTask.name} (${failed.work.failedTask.status})`), lastAt, busy };
   }
 
   const waits: string[] = [];
   let waitingSince: string | null = null;
   const questions = manager?.inquiries.filter((inquiry) => inquiry.goalId !== null) ?? [];
   if (questions.length > 0) {
-    waits.push(`質問 ${questions.length} 件`);
+    waits.push(tr(`質問 ${questions.length} 件`, `${questions.length} ${questions.length === 1 ? "question" : "questions"}`));
     for (const inquiry of questions) waitingSince = earlier(waitingSince, inquiry.createdAt);
   }
   if (conversation?.proposal) {
-    waits.push("登録案");
+    waits.push(tr("登録案", "Proposal"));
     waitingSince = earlier(waitingSince, conversation.lastAt);
   }
   const merges = active.filter((goal) => goal.work.awaitingMerge);
   if (merges.length > 0) {
-    waits.push("PR のマージ");
+    waits.push(tr("PR のマージ", "PR merge"));
     for (const goal of merges) waitingSince = earlier(waitingSince, goal.work.lastTaskAt ?? goal.updatedAt);
   }
   if (waits.length > 0) {
-    return { state: "waiting", since: waitingSince, tone: waitingTone(waitingSince, now), label: "あなた待ち", detail: waits.join("・"), lastAt, busy };
+    return { state: "waiting", since: waitingSince, tone: waitingTone(waitingSince, now), label: tr("あなた待ち", "Waiting for you"), detail: waits.join(tr("・", ", ")), lastAt, busy };
   }
 
   const running = active.find((goal) => goal.work.runningTask);
   if (running?.work.runningTask) {
     const task = running.work.runningTask;
-    return { state: "working", since: task.startedAt, tone: "info", label: "作業中", detail: `${task.name}${task.workflow ? `（${task.workflow}）` : ""}を実行中`, lastAt, busy };
+    return { state: "working", since: task.startedAt, tone: "info", label: tr("作業中", "Working"), detail: tr(`${task.name}${task.workflow ? `（${task.workflow}）` : ""}を実行中`, `Running ${task.name}${task.workflow ? ` (${task.workflow})` : ""}`), lastAt, busy };
   }
   const queued = active.reduce((sum, goal) => sum + goal.work.pending, 0);
   if (conversation?.running) {
-    return { state: "working", since: conversation.lastAt, tone: "info", label: "作業中", detail: conversationId?.startsWith("director") ? "ディレクターが応答中" : "マネージャーが応答中", lastAt, busy };
+    return { state: "working", since: conversation.lastAt, tone: "info", label: tr("作業中", "Working"), detail: conversationId?.startsWith("director") ? tr("ディレクターが応答中", "The director is responding") : tr("マネージャーが応答中", "The manager is responding"), lastAt, busy };
   }
   if (queued > 0) {
-    return { state: "working", since: lastAt, tone: "info", label: "作業中", detail: `タスク ${queued} 件が実行を待っています`, lastAt, busy };
+    return { state: "working", since: lastAt, tone: "info", label: tr("作業中", "Working"), detail: tr(`タスク ${queued} 件が実行を待っています`, `${queued} ${queued === 1 ? "task is" : "tasks are"} waiting to run`), lastAt, busy };
   }
 
   const since = startedAt ?? "";
@@ -132,7 +133,7 @@ export function workOf(conversationId: string | null, snapshot: HostSnapshot, st
   if (recent.length > 0 && recent.every(finished)) {
     let doneAt: string | null = null;
     for (const goal of recent) doneAt = later(doneAt, goal.updatedAt);
-    return { state: "done", since: doneAt, tone: "success", label: "完了", detail: `ゴール ${recent.length} 件が完了`, lastAt, busy };
+    return { state: "done", since: doneAt, tone: "success", label: tr("完了", "Completed"), detail: tr(`ゴール ${recent.length} 件が完了`, `${recent.length} ${recent.length === 1 ? "goal" : "goals"} completed`), lastAt, busy };
   }
   return { state: "idle", since: lastAt, tone: "none", label: "", detail: null, lastAt, busy };
 }

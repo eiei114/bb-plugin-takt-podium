@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { tr } from "./i18n";
 import type { rpcContract } from "../server";
 import type { TaktTool } from "../contract";
 
@@ -130,7 +131,7 @@ export async function readText(rpc: Rpc, projectId: string, args: Json, maxSlice
     if (part?.truncated !== true || typeof next !== "number" || chunk === "") return text;
     offset = next;
   }
-  return key === "log" ? `…（古い部分は省略）\n${text}` : `${text}\n…（以降は省略）`;
+  return key === "log" ? `${tr("…（古い部分は省略）", "… (older part omitted)")}\n${text}` : `${text}\n${tr("…（以降は省略）", "… (rest omitted)")}`;
 }
 
 export function formatTime(iso: unknown): string {
@@ -180,13 +181,14 @@ export const STATUS_STYLE: Record<string, string> = {
   done: "bg-primary/10 text-muted-foreground",
 };
 
+// Getters, so the label follows the current language each time it is read.
 export const STATUS_LABEL: Record<string, string> = {
-  running: "実行中",
-  pending: "待機",
-  completed: "完了",
-  failed: "失敗",
-  exceeded: "上限到達",
-  pr_failed: "PR 失敗",
+  get running() { return tr("実行中", "Running"); },
+  get pending() { return tr("待機", "Pending"); },
+  get completed() { return tr("完了", "Completed"); },
+  get failed() { return tr("失敗", "Failed"); },
+  get exceeded() { return tr("上限到達", "Limit reached"); },
+  get pr_failed() { return tr("PR 失敗", "PR failed"); },
 };
 
 export function StatusBadge({ status }: { status: string }) {
@@ -254,7 +256,7 @@ export function useAction(sharedKey?: string) {
   const run = useCallback(async (name: string, fn: () => Promise<unknown>) => {
     if (running.current) return undefined;
     if (sharedKey && sharedRunning.has(sharedKey)) {
-      setError("ほかの操作を実行中です。終わってからもう一度押してください。");
+      setError(tr("ほかの操作を実行中です。終わってからもう一度押してください。", "Another action is running. Wait for it to finish, then try again."));
       return undefined;
     }
     running.current = true;

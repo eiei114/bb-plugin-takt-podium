@@ -4,6 +4,7 @@ import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { tr } from "../../lib/lang.js";
 import {
   callTaktJson,
   childEnv,
@@ -119,7 +120,7 @@ async function scanInstalls(cwd: string): Promise<TaktInstall[]> {
       const active = !seenFirst.has(command);
       seenFirst.add(command);
       if (command === "takt-acp-bb") {
-        installs.push({ command, path, realPath, root: null, version: null, active, via: "plugin", note: "bb 用の ACP ラッパー（このプラグイン同梱）" });
+        installs.push({ command, path, realPath, root: null, version: null, active, via: "plugin", note: tr("bb 用の ACP ラッパー（このプラグイン同梱）", "ACP wrapper for bb (bundled with this plugin)") });
         continue;
       }
       let root: string | null = null;
@@ -138,9 +139,9 @@ async function scanInstalls(cwd: string): Promise<TaktInstall[]> {
           } catch {
             root = null;
           }
-          note = "mise の shim。このプロジェクトでは mise.toml のバージョンが使われる";
+          note = tr("mise の shim。このプロジェクトでは mise.toml のバージョンが使われる", "mise shim. This project uses the version from mise.toml");
         } else {
-          note = "mise の shim（このプロジェクトには takt がインストールされていない）";
+          note = tr("mise の shim（このプロジェクトには takt がインストールされていない）", "mise shim (takt is not installed for this project)");
         }
       } else {
         root = packageRootOf(realPath);
@@ -168,7 +169,7 @@ async function scanInstalls(cwd: string): Promise<TaktInstall[]> {
       version: versionOf(real),
       active: false,
       via: "npm",
-      note: "PATH のコマンドからは使われていない（npm のインストール先に残っているだけ）",
+      note: tr("PATH のコマンドからは使われていない（npm のインストール先に残っているだけ）", "Not used by the command on PATH (only left in the npm install location)"),
     });
   }
   return installs;
@@ -181,9 +182,9 @@ function mismatchWarnings(installs: TaktInstall[]): string[] {
   for (const install of active) {
     if (!takt || install === takt) continue;
     if (install.version && takt.version && install.version !== takt.version) {
-      warnings.push(`${install.command} は ${install.version}、takt は ${takt.version} です。takt を更新しても ${install.command} は変わりません（${install.path}）。`);
+      warnings.push(tr(`${install.command} は ${install.version}、takt は ${takt.version} です。takt を更新しても ${install.command} は変わりません（${install.path}）。`, `${install.command} is ${install.version} and takt is ${takt.version}. Updating takt does not change ${install.command} (${install.path}).`));
     } else if (install.root && takt.root && install.root !== takt.root) {
-      warnings.push(`${install.command} は takt と別の場所にあります（${install.root}）。`);
+      warnings.push(tr(`${install.command} は takt と別の場所にあります（${install.root}）。`, `${install.command} is in a different location from takt (${install.root}).`));
     }
   }
   for (const install of installs) {
@@ -191,14 +192,14 @@ function mismatchWarnings(installs: TaktInstall[]): string[] {
     if (takt?.version && install.version && install.version !== takt.version) {
       warnings.push(
         install.via === "mise"
-          ? `mise.toml が TAKT を ${install.version} に固定しています（mise x -- takt で実行したときに使われます）。PATH の takt は ${takt.version} です。`
-          : `別の場所にも TAKT ${install.version} があります（${install.root ?? install.path}）。使われるのは ${takt.version} です。`,
+          ? tr(`mise.toml が TAKT を ${install.version} に固定しています（mise x -- takt で実行したときに使われます）。PATH の takt は ${takt.version} です。`, `mise.toml pins TAKT to ${install.version} (used when you run mise x -- takt). The takt on PATH is ${takt.version}.`)
+          : tr(`別の場所にも TAKT ${install.version} があります（${install.root ?? install.path}）。使われるのは ${takt.version} です。`, `TAKT ${install.version} also exists elsewhere (${install.root ?? install.path}). ${takt.version} is the one in use.`),
       );
     }
   }
   for (const install of installs) {
     if (install.via === "mise" && install.active && install.command === "takt" && install.version && takt === install) {
-      warnings.push(`mise が takt を ${install.version} に固定しています。npm で更新しても、この shim が優先される間は変わりません。`);
+      warnings.push(tr(`mise が takt を ${install.version} に固定しています。npm で更新しても、この shim が優先される間は変わりません。`, `mise pins takt to ${install.version}. Updating with npm changes nothing while this shim takes priority.`));
     }
   }
   return [...new Set(warnings)];
@@ -227,9 +228,9 @@ async function npmInfo(root: string | null): Promise<NpmInfo> {
       }
     }
   }
-  if (!path) return { prefix, path: null, version: null, error: "npm が見つかりません" };
+  if (!path) return { prefix, path: null, version: null, error: tr("npm が見つかりません", "npm not found") };
   const result = await runCommand(path, ["--version"], { timeoutMs: 15_000 }).catch((error: unknown) => ({ exitCode: 1, output: errorMessage(error) }));
-  if (result.exitCode !== 0) return { prefix, path, version: null, error: `npm を実行できません: ${result.output.trim().split("\n").at(-1) ?? ""}` };
+  if (result.exitCode !== 0) return { prefix, path, version: null, error: tr(`npm を実行できません: ${result.output.trim().split("\n").at(-1) ?? ""}`, `Cannot run npm: ${result.output.trim().split("\n").at(-1) ?? ""}`) };
   return { prefix, path, version: result.output.trim().split("\n").at(-1) ?? null, error: null };
 }
 
@@ -329,12 +330,12 @@ export async function updateStatus(cwd: string, context: HostContext): Promise<U
   const state = readJson<UpdateState>(join(updateDir(context), "state.json"));
 
   let cannotUpdate: string | null = null;
-  if (!root) cannotUpdate = "takt が PATH に見つかりません。";
-  else if (active?.via === "mise") cannotUpdate = "mise が takt を管理しています。mise.toml のバージョンを変更して `mise install` を実行してください。";
-  else if (!npm.prefix) cannotUpdate = "npm のグローバル領域にインストールされたものではないため、ここからは更新できません（開発用のリンクなど）。";
-  else if (!prefixWritable(npm.prefix)) cannotUpdate = `${npm.prefix} に書き込めません（権限が必要です）。`;
+  if (!root) cannotUpdate = tr("takt が PATH に見つかりません。", "takt was not found on PATH.");
+  else if (active?.via === "mise") cannotUpdate = tr("mise が takt を管理しています。mise.toml のバージョンを変更して `mise install` を実行してください。", "mise manages takt. Change the version in mise.toml and run `mise install`.");
+  else if (!npm.prefix) cannotUpdate = tr("npm のグローバル領域にインストールされたものではないため、ここからは更新できません（開発用のリンクなど）。", "This was not installed in the npm global location, so it cannot be updated from here (for example a development link).");
+  else if (!prefixWritable(npm.prefix)) cannotUpdate = tr(`${npm.prefix} に書き込めません（権限が必要です）。`, `Cannot write to ${npm.prefix} (permission required).`);
   else if (npm.error) cannotUpdate = npm.error;
-  else if (jobStatus(context, UPDATE_KIND, UPDATE_KEY, 1).running) cannotUpdate = "更新の処理が実行中です。";
+  else if (jobStatus(context, UPDATE_KIND, UPDATE_KEY, 1).running) cannotUpdate = tr("更新の処理が実行中です。", "An update is already running.");
 
   const history = readHistory(context);
   const lastToCurrent = [...history].reverse().find((entry) => entry.ok && entry.to === version && entry.from);
@@ -382,7 +383,7 @@ export async function updateCheck(cwd: string, refresh: boolean, context: HostCo
       data = { checkedAt: new Date().toISOString(), latest: doc["dist-tags"]?.latest ?? versions.at(-1) ?? null, versions };
       writeJson(file, data);
     } catch (cause) {
-      error = `npm レジストリに問い合わせられませんでした: ${errorMessage(cause)}`;
+      error = tr(`npm レジストリに問い合わせられませんでした: ${errorMessage(cause)}`, `Could not query the npm registry: ${errorMessage(cause)}`);
     }
   }
   const latest = data?.latest ?? null;
@@ -420,7 +421,7 @@ export async function updateChangelog(cwd: string, from: string, to: string, con
         if (ref !== "main") writeFileSync(cacheFile, markdown);
         break;
       } catch (cause) {
-        error = `変更履歴を取得できませんでした: ${errorMessage(cause)}`;
+        error = tr(`変更履歴を取得できませんでした: ${errorMessage(cause)}`, `Could not fetch the changelog: ${errorMessage(cause)}`);
       }
     }
   }
@@ -445,15 +446,15 @@ export async function updateStart(
   const fail = (error: string, blockers: string[] = []) => ({ ok: false, error, blockers, job: null });
   const status = await updateStatus(input.cwd, context);
   if (status.cannotUpdate) return fail(status.cannotUpdate);
-  if (!status.prefix || !status.npm.path) return fail("npm の場所を特定できませんでした。");
-  if (status.version === input.version) return fail(`すでに ${input.version} です。`);
+  if (!status.prefix || !status.npm.path) return fail(tr("npm の場所を特定できませんでした。", "Could not locate npm."));
+  if (status.version === input.version) return fail(tr(`すでに ${input.version} です。`, `Already on ${input.version}.`));
   const check = await updateCheck(input.cwd, false, context);
   if (check.versions.length > 0 && check.latest !== input.version && !check.versions.includes(input.version)) {
-    return fail(`${input.version} は npm にありません。`);
+    return fail(tr(`${input.version} は npm にありません。`, `${input.version} is not on npm.`));
   }
-  const blockers = [...status.activeWork.runners, ...status.activeWork.tasks.map((name) => `実行中のタスク: ${name}`)];
+  const blockers = [...status.activeWork.runners, ...status.activeWork.tasks.map((name) => tr(`実行中のタスク: ${name}`, `Running task: ${name}`))];
   if (blockers.length > 0 && !input.force) {
-    return fail("実行中の作業があります。終わってから更新するか、承知のうえで続けてください。", blockers);
+    return fail(tr("実行中の作業があります。終わってから更新するか、承知のうえで続けてください。", "There is work in progress. Update after it finishes, or continue if you accept that."), blockers);
   }
   const state: UpdateState = {
     action: input.action,
@@ -508,21 +509,21 @@ async function selfCheck(agent = "takt-acp-bb"): Promise<UpdateCheckResult> {
       break;
     }
   }
-  if (!command) return { id, label, status: "skip", detail: `${agent} が PATH にありません` };
+  if (!command) return { id, label, status: "skip", detail: tr(`${agent} が PATH にありません`, `${agent} is not on PATH`) };
   const result = await runCommand(command, ["--self-check"], { timeoutMs: 30_000 }).catch((cause: unknown) => ({ exitCode: -1, output: errorMessage(cause) }));
   const json = result.output
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.startsWith("{"))
     .at(-1);
-  if (!json) return { id, label, status: "skip", detail: "--self-check に対応していないようです" };
+  if (!json) return { id, label, status: "skip", detail: tr("--self-check に対応していないようです", "--self-check does not seem to be supported") };
   try {
     const parsed = JSON.parse(json) as { ok?: boolean; taktVersion?: string; errors?: unknown[] };
     const errors = (parsed.errors ?? []).map(String);
-    if (parsed.ok === true && result.exitCode === 0) return { id, label, status: "ok", detail: `TAKT ${parsed.taktVersion ?? "?"} を読み込めました` };
-    return { id, label, status: "fail", detail: errors.slice(0, 4).join("\n") || "失敗しました" };
+    if (parsed.ok === true && result.exitCode === 0) return { id, label, status: "ok", detail: tr(`TAKT ${parsed.taktVersion ?? "?"} を読み込めました`, `Loaded TAKT ${parsed.taktVersion ?? "?"}`) };
+    return { id, label, status: "fail", detail: errors.slice(0, 4).join("\n") || tr("失敗しました", "Failed") };
   } catch {
-    return { id, label, status: "skip", detail: "--self-check の出力を読み取れませんでした" };
+    return { id, label, status: "skip", detail: tr("--self-check の出力を読み取れませんでした", "Could not read the --self-check output") };
   }
 }
 
@@ -539,10 +540,10 @@ async function runChecks(cwd: string, to: string, prefix: string | null): Promis
     id: "version",
     label: "takt --version",
     status: versionRun.exitCode === 0 && reported === to ? "ok" : "fail",
-    detail: versionRun.exitCode === 0 ? `${reported}（期待: ${to}）` : reported,
+    detail: versionRun.exitCode === 0 ? tr(`${reported}（期待: ${to}）`, `${reported} (expected: ${to})`) : reported,
   });
   if (installed && installed !== to) {
-    checks.push({ id: "path", label: "PATH の takt", status: "warn", detail: `PATH の takt は ${installed} を指しています（更新した ${to} ではありません）` });
+    checks.push({ id: "path", label: tr("PATH の takt", "takt on PATH"), status: "warn", detail: tr(`PATH の takt は ${installed} を指しています（更新した ${to} ではありません）`, `takt on PATH points to ${installed} (not the ${to} you updated to)`) });
   }
 
   // The schemas load in the new TAKT, and the user's own files still pass them.
@@ -559,19 +560,19 @@ async function runChecks(cwd: string, to: string, prefix: string | null): Promis
     yamlError?: string;
   }>(run);
   if (!parsed) {
-    checks.push({ id: "schema", label: "設定の検証", status: "fail", detail: run.error ?? (run.stderr.trim().split("\n").at(-1) || "検証を実行できませんでした") });
+    checks.push({ id: "schema", label: tr("設定の検証", "Config validation"), status: "fail", detail: run.error ?? (run.stderr.trim().split("\n").at(-1) || tr("検証を実行できませんでした", "Could not run validation")) });
   } else {
     const broken = Object.entries(parsed.schemas).filter(([, value]) => value !== true);
     checks.push({
       id: "schema",
-      label: "設定スキーマの読み込み",
+      label: tr("設定スキーマの読み込み", "Loading config schema"),
       status: broken.length === 0 ? "ok" : "fail",
-      detail: broken.length === 0 ? "runtime.yaml / config.yaml のスキーマを読み込めました" : broken.map(([name, value]) => `${name}: ${String(value)}`).join("\n"),
+      detail: broken.length === 0 ? tr("runtime.yaml / config.yaml のスキーマを読み込めました", "Loaded the runtime.yaml / config.yaml schemas") : broken.map(([name, value]) => `${name}: ${String(value)}`).join("\n"),
     });
     for (const file of parsed.files) {
       if (!file.exists) continue;
-      const label = `${file.kind === "runtime" ? "runtime.yaml" : "config.yaml"}（${file.path.startsWith(cwd) ? "プロジェクト" : "全体"}）`;
-      checks.push({ id: `file:${file.path}`, label, status: file.ok ? "ok" : "fail", detail: file.ok ? "新しい TAKT の検証に合格しました" : (file.error ?? "") });
+      const label = `${file.kind === "runtime" ? "runtime.yaml" : "config.yaml"} (${file.path.startsWith(cwd) ? tr("プロジェクト", "project") : tr("全体", "global")})`;
+      checks.push({ id: `file:${file.path}`, label, status: file.ok ? "ok" : "fail", detail: file.ok ? tr("新しい TAKT の検証に合格しました", "Passed validation by the new TAKT") : (file.error ?? "") });
     }
   }
 
@@ -582,16 +583,16 @@ async function runChecks(cwd: string, to: string, prefix: string | null): Promis
   // A takt-mcp started now is the new version's.
   try {
     const result = await callTaktJson<{ workflows?: unknown[] }>(cwd, "takt_list_workflows", {}, AbortSignal.timeout(30_000));
-    checks.push({ id: "mcp", label: "takt-mcp の再起動", status: "ok", detail: `新しいプロセスで workflow を ${result.workflows?.length ?? 0} 件読み込めました` });
+    checks.push({ id: "mcp", label: tr("takt-mcp の再起動", "takt-mcp restart"), status: "ok", detail: tr(`新しいプロセスで workflow を ${result.workflows?.length ?? 0} 件読み込めました`, `Loaded ${result.workflows?.length ?? 0} workflow(s) in a new process`) });
   } catch (cause) {
-    checks.push({ id: "mcp", label: "takt-mcp の再起動", status: "fail", detail: errorMessage(cause) });
+    checks.push({ id: "mcp", label: tr("takt-mcp の再起動", "takt-mcp restart"), status: "fail", detail: errorMessage(cause) });
   }
 
   // Managed SDKs that are still behind.
   const sdk = await sdkStatus();
   const behind = sdk.providers.filter((row) => row.state === "stale").map((row) => row.provider);
-  if (sdk.error) checks.push({ id: "sdk", label: "管理 SDK", status: "skip", detail: sdk.error });
-  else checks.push({ id: "sdk", label: "管理 SDK", status: behind.length === 0 ? "ok" : "warn", detail: behind.length === 0 ? "導入済みの SDK は TAKT の固定版と一致しています" : `固定版より古い: ${behind.join(", ")}` });
+  if (sdk.error) checks.push({ id: "sdk", label: tr("管理 SDK", "Managed SDK"), status: "skip", detail: sdk.error });
+  else checks.push({ id: "sdk", label: tr("管理 SDK", "Managed SDK"), status: behind.length === 0 ? "ok" : "warn", detail: behind.length === 0 ? tr("導入済みの SDK は TAKT の固定版と一致しています", "Installed SDKs match the versions pinned by TAKT") : tr(`固定版より古い: ${behind.join(", ")}`, `Older than pinned: ${behind.join(", ")}`) });
   return checks;
 }
 
@@ -626,13 +627,13 @@ async function finalizeJob(cwd: string, context: HostContext) {
     else if (installedNew) {
       phase = "warn";
       message = succeeded
-        ? "更新は完了しましたが、確認で気になる点があります。問題があれば元のバージョンに戻せます。"
+        ? tr("更新は完了しましたが、確認で気になる点があります。問題があれば元のバージョンに戻せます。", "The update finished, but the checks found something to look at. You can roll back to the previous version if there is a problem.")
         : failedStep === "sdk"
-          ? "TAKT 本体は更新できましたが、管理 SDK の更新（takt update）が失敗しました。SDK 欄から個別に更新できます。"
-          : "TAKT 本体は更新できましたが、途中の手順が失敗しました。";
+          ? tr("TAKT 本体は更新できましたが、管理 SDK の更新（takt update）が失敗しました。SDK 欄から個別に更新できます。", "TAKT itself was updated, but updating the managed SDKs (takt update) failed. You can update them one by one from the SDK section.")
+          : tr("TAKT 本体は更新できましたが、途中の手順が失敗しました。", "TAKT itself was updated, but a later step failed.");
     } else {
       phase = "failed";
-      message = failedStep === "npm" ? "npm でのインストールに失敗しました。TAKT は変わっていません。" : "更新に失敗しました。";
+      message = failedStep === "npm" ? tr("npm でのインストールに失敗しました。TAKT は変わっていません。", "The npm install failed. TAKT is unchanged.") : tr("更新に失敗しました。", "The update failed.");
     }
     state = { ...state, phase, failedStep, checks, message, finishedAt: new Date().toISOString() };
     writeJson(stateFile(context), state);
@@ -651,8 +652,8 @@ async function finalizeJob(cwd: string, context: HostContext) {
 export async function sdkStatus(): Promise<{ providers: SdkRow[]; error: string | null }> {
   const run = await runTaktNode(SDK_SCRIPT, [], undefined, 60_000);
   const parsed = parseJsonOutput<{ providers: SdkRow[]; error: string | null }>(run);
-  if (!parsed) return { providers: [], error: run.error ?? "管理 SDK の状態を読み取れませんでした" };
-  if (parsed.error) return { providers: [], error: `このバージョンの TAKT では管理 SDK の状態を読み取れません（${parsed.error}）` };
+  if (!parsed) return { providers: [], error: run.error ?? tr("管理 SDK の状態を読み取れませんでした", "Could not read the managed SDK status") };
+  if (parsed.error) return { providers: [], error: tr(`このバージョンの TAKT では管理 SDK の状態を読み取れません（${parsed.error}）`, `This version of TAKT cannot report managed SDK status (${parsed.error})`) };
   return parsed;
 }
 

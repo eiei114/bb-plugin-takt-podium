@@ -5,6 +5,7 @@ import type { DirectorOverview, directorRpcMethods } from "./contract.js";
 import { conversationWork, threadWork } from "./work.js";
 import { fixAgent, fixWithAi } from "./fix.js";
 import { once } from "../../lib/once.js";
+import { tr } from "../../lib/lang.js";
 
 const INBOX_TTL_MS = 60_000;
 const MONITOR_START_MS = 20_000;
@@ -56,7 +57,7 @@ export function directorSetup(api: ServerApi): void {
                   await api.bb.sdk.plugins.callRpc({
                     pluginId: "push-notifications",
                     method: "notifications.send",
-                    input: { title: `TAKT: ${manager.name} からあなたへの質問`, body: `${inquiry.objective ? `${inquiry.objective}: ` : ""}${inquiry.body.replace(/\s+/g, " ").slice(0, 140)}` },
+                    input: { title: tr(`TAKT: ${manager.name} からあなたへの質問`, `TAKT: question from ${manager.name} for you`), body: `${inquiry.objective ? `${inquiry.objective}: ` : ""}${inquiry.body.replace(/\s+/g, " ").slice(0, 140)}` },
                     outputSchema: sendResultSchema,
                   });
                 } catch (error) {

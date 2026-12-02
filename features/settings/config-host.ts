@@ -12,6 +12,7 @@ import { findTaktRoot } from "../../lib/host-lib.js";
 import type { ConfigFile, RuntimeScope, TargetSuggestions } from "./contract.js";
 import { runtimePath } from "./runtime-host.js";
 import { validateAgainstTakt } from "./validate.js";
+import { tr } from "../../lib/lang.js";
 
 export function configPath(cwd: string, scope: RuntimeScope): string {
   return scope === "global" ? join(homedir(), ".takt", "config.yaml") : join(cwd, ".takt", "config.yaml");
@@ -55,14 +56,14 @@ export async function validateConfigText(cwd: string, scope: RuntimeScope, text:
     return { ok: false, error: `YAML: ${error instanceof Error ? error.message : String(error)}`, warning: null };
   }
   if (raw === null || raw === undefined) return { ok: true, error: null, warning: null };
-  if (typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "config.yaml は YAML のオブジェクト（キーと値）である必要があります。", warning: null };
+  if (typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: tr("config.yaml は YAML のオブジェクト（キーと値）である必要があります。", "config.yaml must be a YAML object (keys and values)."), warning: null };
   const checked = await validateAgainstTakt(scope === "global" ? "global" : "project", raw);
   if (checked.loaded && !checked.ok) return { ok: false, error: checked.error, warning: null };
   const warnings: string[] = [];
-  if (!checked.loaded) warnings.push("TAKT の検証機能を読み込めなかったため、YAML の書式だけを確認しました。");
+  if (!checked.loaded) warnings.push(tr("TAKT の検証機能を読み込めなかったため、YAML の書式だけを確認しました。", "Could not load TAKT's validation, so only the YAML syntax was checked."));
   const legacy = legacyKeysIn(raw);
   if (legacy.length > 0 && runtimeIsActive(cwd)) {
-    warnings.push(`runtime.yaml にプロバイダの設定があるため、${legacy.join(", ")} は使えません（TAKT が「Mixed provider configuration」で停止します）。runtime.yaml 側に移してください。`);
+    warnings.push(tr(`runtime.yaml にプロバイダの設定があるため、${legacy.join(", ")} は使えません（TAKT が「Mixed provider configuration」で停止します）。runtime.yaml 側に移してください。`, `runtime.yaml already sets providers, so ${legacy.join(", ")} cannot be used (TAKT stops with "Mixed provider configuration"). Move them to runtime.yaml.`));
   }
   return { ok: true, error: null, warning: warnings.length > 0 ? warnings.join("\n") : null };
 }
@@ -101,7 +102,7 @@ export async function saveConfig(cwd: string, scope: RuntimeScope, text: string)
   if (added.length > 0 && runtimeIsActive(cwd)) {
     return {
       ok: false,
-      error: `runtime.yaml にプロバイダの設定があるため、${added.join(", ")} は config.yaml に書けません。runtime.yaml 側で設定してください。`,
+      error: tr(`runtime.yaml にプロバイダの設定があるため、${added.join(", ")} は config.yaml に書けません。runtime.yaml 側で設定してください。`, `runtime.yaml already sets providers, so ${added.join(", ")} cannot be written to config.yaml. Set them in runtime.yaml.`),
       path,
       backup: null,
       file: null,
@@ -125,7 +126,7 @@ export async function applyConfig(cwd: string, scope: RuntimeScope, set: Record<
     return { ok: false, error: `YAML: ${document.errors[0]?.message ?? "parse error"}`, path, backup: null, file: null };
   }
   if (document.contents === null || !isMap(document.contents)) {
-    if (document.contents !== null) return { ok: false, error: "config.yaml は YAML のオブジェクトではありません。", path, backup: null, file: null };
+    if (document.contents !== null) return { ok: false, error: tr("config.yaml は YAML のオブジェクトではありません。", "config.yaml is not a YAML object."), path, backup: null, file: null };
     document.contents = document.createNode({}) as unknown as typeof document.contents;
   }
   for (const [key, value] of Object.entries(set)) {
@@ -223,7 +224,7 @@ export function targetSuggestions(cwd: string): TargetSuggestions {
       }
     }
   }
-  if (!taktRoot) error = "takt が見つからないため、同梱の workflow を読み込めませんでした。";
+  if (!taktRoot) error = tr("takt が見つからないため、同梱の workflow を読み込めませんでした。", "takt was not found, so the bundled workflows could not be loaded.");
   const sorted = (set: Set<string>) => [...set].sort((a, b) => a.localeCompare(b)).slice(0, 600);
   return { personas: sorted(personas), tags: sorted(tags), steps: sorted(steps), internalAgents: ["selector", "assistant", "loop-judge", "review-completion-judge"], error };
 }

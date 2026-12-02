@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { EmptyState, ErrorLine, errorText, formatTime, refreshBadges, type Rpc, useBadgeRefresh, useCachedState } from "../../lib/ui";
+import { tr } from "../../lib/i18n";
 import { useAgentChat } from "../director/ui";
 import { inboxBadgeEntries, type InboxBadgeEntry, type InboxItem } from "./contract";
 import { ago, TONE_CHIP, waitTone } from "../director/work-ui";
@@ -47,7 +48,22 @@ interface Pending {
   at: number;
 }
 
-const KIND_LABEL: Record<InboxItem["kind"], string> = { question: "質問", proposal: "登録案", advice: "実行前の推奨", notice: "お知らせ" };
+// Getters, so the label follows the current language each time it is read.
+const KIND_LABEL: Record<InboxItem["kind"], string> = {
+  get question() { return tr("質問", "Question"); },
+  get proposal() { return tr("登録案", "Proposal"); },
+  get advice() { return tr("実行前の推奨", "Pre-run recommendation"); },
+  get notice() { return tr("お知らせ", "Notice"); },
+};
+
+/**
+ * A question that cannot be accepted yet: no recommendation to answer with.
+ * A work request (the only question a person cannot write an answer to) is
+ * accepted as "done" without one.
+ */
+function needsRecommendation(item: InboxItem): boolean {
+  return item.kind === "question" && !item.recommendation && item.canWrite;
+}
 
 function readFlag(key: string, fallback: string): string {
   try {
@@ -94,7 +110,7 @@ function badgeOf(entries: readonly InboxBadgeEntry[], builtAt: number): Experime
   // Fresh decisions are neutral; waiting an hour turns it yellow, a day (or a failure) red.
   const wait = oldestAt ? waitTone(oldestAt) : "info";
   const tone = open.some((entry) => entry.error) || wait === "critical" ? "critical" : wait === "warning" ? "warning" : "neutral";
-  return { count: open.length, tone, label: `TAKT 受信箱: ${open.length} 件` };
+  return { count: open.length, tone, label: tr(`TAKT 受信箱: ${open.length} 件`, `TAKT Inbox: ${open.length} ${open.length === 1 ? "item" : "items"}`) };
 }
 
 /** Decisions waiting, on the TAKT sidebar entry. */
@@ -121,9 +137,9 @@ export function useInboxBadge(): ExperimentalBadge | null {
 }
 
 function describe(item: InboxItem, action: Action, value?: string): string {
-  if (action === "accept") return item.kind === "question" && item.recommendation ? `「${item.recommendation.value}」で回答` : item.acceptLabel;
-  if (action === "reject") return item.rejectLabel ?? "却下";
-  return `「${value ?? ""}」で回答`;
+  if (action === "accept") return item.kind === "question" && item.recommendation ? tr(`「${item.recommendation.value}」で回答`, `Answer "${item.recommendation.value}"`) : item.acceptLabel;
+  if (action === "reject") return item.rejectLabel ?? tr("却下", "Reject");
+  return tr(`「${value ?? ""}」で回答`, `Answer "${value ?? ""}"`);
 }
 
 /** `embedded`: a tab of the TAKT page, which scrolls and pads it. */
@@ -321,7 +337,7 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
       return next;
     });
     setLater((list) => list.filter((id) => id !== last.item.id));
-    setNotice(`取り消しました: ${last.label}`);
+    setNotice(tr(`取り消しました: ${last.label}`, `Undone: ${last.label}`));
   }, []);
 
   // Leaving the page sends what is waiting (it was decided).
@@ -356,8 +372,8 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
 
   const accept = useCallback(
     (item: InboxItem) => {
-      if (item.kind === "question" && !item.recommendation && item.acceptLabel !== "完了した") {
-        setNotice(item.recommending ? "AI がおすすめを考えています。選択肢を選ぶか、T で回答を入力することもできます" : "おすすめがありません。選択肢を選ぶか、T で回答を入力してください");
+      if (needsRecommendation(item)) {
+        setNotice(item.recommending ? tr("AI がおすすめを考えています。選択肢を選ぶか、T で回答を入力することもできます", "The AI is working on a recommendation. You can also pick an option or press T to write an answer.") : tr("おすすめがありません。選択肢を選ぶか、T で回答を入力してください", "There is no recommendation. Pick an option or press T to write an answer."));
         return;
       }
       press(item, "accept");
@@ -431,8 +447,8 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
     <div className={embedded ? "" : "h-full min-h-0 flex-1 overflow-y-auto"}>
       <div className={embedded ? "pb-24" : "mx-auto box-border w-full max-w-3xl px-4 pb-24 pt-3 md:px-5 md:pt-4"}>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-base font-semibold">受信箱</h1>
-          <span className="text-sm text-muted-foreground">{items === null ? "" : `${total} 件`}</span>
+          <h1 className="text-base font-semibold">{tr("受信箱", "Inbox")}</h1>
+          <span className="text-sm text-muted-foreground">{items === null ? "" : tr(`${total} 件`, `${total} ${total === 1 ? "item" : "items"}`)}</span>
           <div className="ml-auto flex flex-wrap items-center gap-1 text-xs">
             {(["all", "proposal", "question", "advice", "notice"] as const).map((value) => (
               <button
@@ -442,8 +458,8 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
                 onClick={() => setFilter(value)}
                 className={cn("rounded px-2 py-1", filter === value ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
               >
-                {value === "all" ? "すべて" : KIND_LABEL[value]}
-                {value !== "all" && counts[value] ? `（${counts[value]}）` : ""}
+                {value === "all" ? tr("すべて", "All") : KIND_LABEL[value]}
+                {value !== "all" && counts[value] ? tr(`（${counts[value]}）`, ` (${counts[value]})`) : ""}
               </button>
             ))}
             <span className="mx-1 h-4 w-px bg-border" />
@@ -458,16 +474,16 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
                 }}
                 className={cn("rounded px-2 py-1", view === value ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
               >
-                {value === "cards" ? "カード" : "一覧"}
+                {value === "cards" ? tr("カード", "Cards") : tr("一覧", "List")}
               </button>
             ))}
-            <Button size="sm" variant="ghost" onClick={load} aria-label="再読み込み">
+            <Button size="sm" variant="ghost" onClick={load} aria-label={tr("再読み込み", "Reload")}>
               <Icon name="ArrowReloadHorizontal" className="size-3.5" />
             </Button>
           </div>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>TAKT があなたの判断を待っている項目を、プロジェクトをまたいで1か所に集めています。</span>
+          <span>{tr("TAKT があなたの判断を待っている項目を、プロジェクトをまたいで1か所に集めています。", "Everything TAKT is waiting on you to decide, across projects, in one place.")}</span>
           <label className="flex items-center gap-1">
             <input
               type="checkbox"
@@ -477,24 +493,24 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
                 writeFlag(AUTO_KEY, event.target.checked ? "on" : "off");
               }}
             />
-            おすすめのない質問は AI に考えさせる（対話用プロバイダを使用。リポジトリごとに1回）
+            {tr("おすすめのない質問は AI に考えさせる（対話用プロバイダを使用。リポジトリごとに1回）", "Let the AI work out recommendations for questions without one (uses the chat provider; once per repository)")}
           </label>
           {recommending ? (
             <span className="flex items-center gap-1">
               <Icon name="Spinner" className="size-3 animate-spin" />
-              AI がおすすめを作成中
+              {tr("AI がおすすめを作成中", "The AI is preparing recommendations")}
             </span>
           ) : null}
-          {loadedAt ? <span>更新 {formatTime(new Date(loadedAt).toISOString())}</span> : null}
+          {loadedAt ? <span>{tr("更新", "Updated")} {formatTime(new Date(loadedAt).toISOString())}</span> : null}
         </div>
         <ErrorLine error={error ?? chat.error} />
         {errors.length > 0 ? <p className="mt-1 text-xs text-destructive">{errors.join(" / ")}</p> : null}
 
         <div className="mt-4">
           {items === null ? (
-            <EmptyState>読み込み中…</EmptyState>
+            <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
           ) : queue.length === 0 ? (
-            <EmptyState>受信箱は空です。TAKT があなたの判断を待っている項目はありません。</EmptyState>
+            <EmptyState>{tr("受信箱は空です。TAKT があなたの判断を待っている項目はありません。", "The Inbox is empty. TAKT is not waiting on you for anything.")}</EmptyState>
           ) : view === "cards" && current ? (
             <CardStack
               rpc={rpc}
@@ -525,7 +541,7 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
               onLater={() => skip(current)}
               onReject={() => reject(current)}
               onChoose={(option) => choose(current, option)}
-              onChat={() => current.projectId && chat.open(current.context === "ディレクターの登録案" ? "director" : "manager", current.projectId)}
+              onChat={() => current.projectId && chat.open(current.kind === "proposal" && current.link?.kind === "director" ? "director" : "manager", current.projectId)}
               onOpenLink={() => openLink(current)}
             />
           ) : (
@@ -547,7 +563,7 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
         </div>
         {view === "cards" && current ? (
           <p className="mt-8 text-center text-[11px] text-muted-foreground">
-            E / → 承認・確認 ・ A / ← あとで ・ X 却下 ・ 1〜9 選択肢 ・ T 回答を入力 ・ O 開く ・ Z 取り消し ・ 画像や動画はクリックで拡大 ・ スワイプでも操作できます
+            {tr("E / → 承認・確認 ・ A / ← あとで ・ X 却下 ・ 1〜9 選択肢 ・ T 回答を入力 ・ O 開く ・ Z 取り消し ・ 画像や動画はクリックで拡大 ・ スワイプでも操作できます", "E / → approve or confirm · A / ← later · X reject · 1–9 option · T write an answer · O open · Z undo · click an image or video to enlarge · swiping works too")}
           </p>
         ) : null}
       </div>
@@ -559,16 +575,16 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
               <>
                 <span className="min-w-0 truncate">
                   {pending.at(-1)!.label}
-                  {pending.length > 1 ? ` ほか ${pending.length - 1} 件` : ""} — 5 秒後に送信します
+                  {pending.length > 1 ? tr(` ほか ${pending.length - 1} 件`, ` and ${pending.length - 1} more`) : ""} — {tr("5 秒後に送信します", "sent in 5 seconds")}
                 </span>
                 <Button size="sm" variant="outline" onClick={undo}>
-                  取り消す（Z）
+                  {tr("取り消す（Z）", "Undo (Z)")}
                 </Button>
               </>
             ) : (
               <>
                 <span className="min-w-0 truncate text-muted-foreground">{notice}</span>
-                <button type="button" className="text-xs text-muted-foreground" onClick={() => setNotice(null)} aria-label="閉じる">
+                <button type="button" className="text-xs text-muted-foreground" onClick={() => setNotice(null)} aria-label={tr("閉じる", "Close")}>
                   ×
                 </button>
               </>
@@ -601,7 +617,7 @@ function Header({ item }: { item: InboxItem }) {
 function AgeChip({ item }: { item: InboxItem }) {
   if (!item.createdAt) return null;
   const tone = item.severity === "error" ? "critical" : item.kind === "notice" ? "none" : waitTone(item.createdAt);
-  const label = item.severity === "error" ? `失敗 · ${ago(item.createdAt)}` : ago(item.createdAt);
+  const label = item.severity === "error" ? `${tr("失敗", "Failed")} · ${ago(item.createdAt)}` : ago(item.createdAt);
   return (
     <span className={cn("ml-auto shrink-0 rounded px-1.5 py-0.5", tone === "none" ? "text-muted-foreground" : TONE_CHIP[tone])} title={formatTime(item.createdAt)}>
       {tone === "warning" || tone === "critical" ? <Icon name="AlertTriangle" className="mr-0.5 inline size-3 align-[-2px]" /> : null}
@@ -612,12 +628,12 @@ function AgeChip({ item }: { item: InboxItem }) {
 
 function Recommendation({ item }: { item: InboxItem }) {
   if (item.recommendation) {
-    const source = item.recommendation.source === "takt" ? "TAKT" : item.recommendation.source === "review" ? "実行前の最適化" : item.recommendation.confidence === "low" ? "AI（推測）" : "AI";
+    const source = item.recommendation.source === "takt" ? "TAKT" : item.recommendation.source === "review" ? tr("実行前の最適化", "Pre-run optimization") : item.recommendation.confidence === "low" ? tr("AI（推測）", "AI (guess)") : "AI";
     return (
       <div className="rounded-md border border-primary/30 bg-primary/5 p-3">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Icon name="Check" className="size-4 text-primary" />
-          <span className="font-medium">おすすめ: {item.recommendation.value}</span>
+          <span className="font-medium">{tr("おすすめ", "Recommended")}: {item.recommendation.value}</span>
           <span className="ml-auto rounded bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">{source}</span>
         </div>
         {item.recommendation.reason ? <p className="mt-1 text-xs text-muted-foreground">{item.recommendation.reason}</p> : null}
@@ -628,11 +644,11 @@ function Recommendation({ item }: { item: InboxItem }) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
         <Icon name="Spinner" className="size-4 animate-spin" />
-        AI がおすすめを考えています…
+        {tr("AI がおすすめを考えています…", "The AI is working on a recommendation…")}
       </div>
     );
   }
-  if (item.recommendationNote) return <p className="text-xs text-muted-foreground">おすすめなし: {item.recommendationNote}</p>;
+  if (item.recommendationNote) return <p className="text-xs text-muted-foreground">{tr("おすすめなし", "No recommendation")}: {item.recommendationNote}</p>;
   return null;
 }
 
@@ -716,8 +732,8 @@ function CardStack({
         onPointerUp={onPointerUp}
         onPointerCancel={() => setDrag(null)}
       >
-        {dx > 40 ? <span className="absolute right-4 top-4 rounded bg-primary px-2 py-0.5 text-xs text-primary-foreground">{armed ? "確定" : item.acceptLabel}</span> : null}
-        {dx < -40 ? <span className="absolute left-4 top-4 rounded bg-muted px-2 py-0.5 text-xs">あとで</span> : null}
+        {dx > 40 ? <span className="absolute right-4 top-4 rounded bg-primary px-2 py-0.5 text-xs text-primary-foreground">{armed ? tr("確定", "Confirm") : item.acceptLabel}</span> : null}
+        {dx < -40 ? <span className="absolute left-4 top-4 rounded bg-muted px-2 py-0.5 text-xs">{tr("あとで", "Later")}</span> : null}
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <Header item={item} />
@@ -729,7 +745,7 @@ function CardStack({
         {item.caution ? (
           <div className="mt-3 flex items-center gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
             <Icon name="AlertTriangle" className="size-3.5 shrink-0" />
-            <span>{item.caution}: 承認するには2回押してください。</span>
+            <span>{item.caution}: {tr("承認するには2回押してください。", "Press twice to approve.")}</span>
           </div>
         ) : null}
         <h2 className="mt-3 text-base font-semibold">{item.title}</h2>
@@ -748,7 +764,7 @@ function CardStack({
                 <Button key={option} size="sm" variant={recommended ? "default" : "outline"} onClick={() => onChoose(option)} className={cn(armedHere && "ring-2 ring-amber-500")}>
                   <span className="mr-1 rounded bg-background/30 px-1 text-[10px]">{index + 1}</span>
                   {option}
-                  {armedHere ? "（もう一度押すと確定）" : ""}
+                  {armedHere ? tr("（もう一度押すと確定）", " (press again to confirm)") : ""}
                 </Button>
               );
             })}
@@ -774,12 +790,12 @@ function CardStack({
               onKeyDown={(event) => {
                 if (event.key === "Escape") onCancelWrite();
               }}
-              placeholder={files ? "回答を入力（Enter で送信、Esc で取り消し）。画像・動画は貼り付け・ドロップでも" : "回答を入力（Enter で送信、Esc で取り消し）"}
-              aria-label="回答"
+              placeholder={files ? tr("回答を入力（Enter で送信、Esc で取り消し）。画像・動画は貼り付け・ドロップでも", "Type an answer (Enter to send, Esc to cancel). You can also paste or drop images and videos.") : tr("回答を入力（Enter で送信、Esc で取り消し）", "Type an answer (Enter to send, Esc to cancel)")}
+              aria-label={tr("回答", "Answer")}
             />
             {files ? <AttachButton state={files} label={false} /> : null}
             <Button type="submit" size="sm" disabled={(draft.trim() === "" && (files?.ready.length ?? 0) === 0) || files?.uploading === true}>
-              {armed?.action === "answer" ? "もう一度押して確定" : "送信"}
+              {armed?.action === "answer" ? tr("もう一度押して確定", "Press again to confirm") : tr("送信", "Send")}
             </Button>
             </div>
             {files ? <AttachmentList state={files} /> : null}
@@ -788,7 +804,7 @@ function CardStack({
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button size="sm" variant="ghost" onClick={onLater}>
             <Icon name="ChevronRight" className="size-3.5 rotate-180" />
-            あとで <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">A</kbd>
+            {tr("あとで", "Later")} <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">A</kbd>
           </Button>
           {item.rejectLabel ? (
             <Button size="sm" variant="outline" onClick={onReject}>
@@ -798,32 +814,32 @@ function CardStack({
           {item.canWrite && !writing ? (
             <Button size="sm" variant="outline" onClick={onWrite}>
               <Icon name="Edit" className="size-3.5" />
-              回答を入力 <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">T</kbd>
+              {tr("回答を入力", "Write an answer")} <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">T</kbd>
             </Button>
           ) : null}
           {item.severity === "error" ? (
-            <FixWithAI rpc={rpc} projectId={item.projectId} title={`${item.project ?? ""} ${item.title}`.trim()} problem={[item.title, item.context ? `対象: ${item.context}` : null, item.repositoryDirectory ? `リポジトリ: ${item.repositoryDirectory}` : null, "", item.body].filter((line) => line !== null).join("\n")} className="ml-0" />
+            <FixWithAI rpc={rpc} projectId={item.projectId} title={`${item.project ?? ""} ${item.title}`.trim()} problem={[item.title, item.context ? tr(`対象: ${item.context}`, `Target: ${item.context}`) : null, item.repositoryDirectory ? tr(`リポジトリ: ${item.repositoryDirectory}`, `Repository: ${item.repositoryDirectory}`) : null, "", item.body].filter((line) => line !== null).join("\n")} className="ml-0" />
           ) : null}
           {item.link ? (
             <Button size="sm" variant="outline" onClick={onOpenLink}>
               <Icon name="ExternalLink" className="size-3.5" />
-              開く <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">O</kbd>
+              {tr("開く", "Open")} <kbd className="ml-1 font-sans text-[10px] text-muted-foreground">O</kbd>
             </Button>
           ) : null}
           {item.projectId && item.kind !== "notice" ? (
             <Button size="sm" variant="ghost" onClick={onChat}>
               <Icon name="MessageSquare" className="size-3.5" />
-              チャットで相談
+              {tr("チャットで相談", "Ask in chat")}
             </Button>
           ) : null}
           <Button
             size="sm"
             className={cn("ml-auto", armed?.action === "accept" && "ring-2 ring-amber-500")}
-            disabled={item.kind === "question" && !item.recommendation && item.acceptLabel !== "完了した"}
+            disabled={needsRecommendation(item)}
             onClick={onAccept}
           >
             <Icon name="Check" className="size-3.5" />
-            {armed?.action === "accept" ? "もう一度押して確定" : item.acceptLabel}
+            {armed?.action === "accept" ? tr("もう一度押して確定", "Press again to confirm") : item.acceptLabel}
             <kbd className="ml-1 font-sans text-[10px] opacity-70">E</kbd>
           </Button>
         </div>
@@ -872,15 +888,15 @@ function ListRow({
             {option}
           </Button>
         ))}
-        {item.recommendation && item.options.length === 0 ? <span className="text-xs text-muted-foreground">おすすめ: {item.recommendation.value}</span> : null}
-        {item.recommending ? <span className="text-xs text-muted-foreground">AI がおすすめを作成中…</span> : null}
+        {item.recommendation && item.options.length === 0 ? <span className="text-xs text-muted-foreground">{tr("おすすめ", "Recommended")}: {item.recommendation.value}</span> : null}
+        {item.recommending ? <span className="text-xs text-muted-foreground">{tr("AI がおすすめを作成中…", "The AI is preparing a recommendation…")}</span> : null}
         <div className="ml-auto flex gap-1.5">
           {item.severity === "error" ? (
-            <FixWithAI rpc={rpc} projectId={item.projectId} title={`${item.project ?? ""} ${item.title}`.trim()} problem={[item.title, item.context ? `対象: ${item.context}` : null, item.repositoryDirectory ? `リポジトリ: ${item.repositoryDirectory}` : null, "", item.body].filter((line) => line !== null).join("\n")} className="ml-0" />
+            <FixWithAI rpc={rpc} projectId={item.projectId} title={`${item.project ?? ""} ${item.title}`.trim()} problem={[item.title, item.context ? tr(`対象: ${item.context}`, `Target: ${item.context}`) : null, item.repositoryDirectory ? tr(`リポジトリ: ${item.repositoryDirectory}`, `Repository: ${item.repositoryDirectory}`) : null, "", item.body].filter((line) => line !== null).join("\n")} className="ml-0" />
           ) : null}
           {item.link ? (
             <Button size="sm" variant="outline" onClick={onOpenLink}>
-              開く
+              {tr("開く", "Open")}
             </Button>
           ) : null}
           {item.rejectLabel ? (
@@ -888,8 +904,8 @@ function ListRow({
               {item.rejectLabel}
             </Button>
           ) : null}
-          <Button size="sm" onClick={onAccept} disabled={item.kind === "question" && !item.recommendation && item.acceptLabel !== "完了した"} className={cn(armed?.action === "accept" && "ring-2 ring-amber-500")}>
-            {armed?.action === "accept" ? "もう一度押して確定" : item.acceptLabel}
+          <Button size="sm" onClick={onAccept} disabled={needsRecommendation(item)} className={cn(armed?.action === "accept" && "ring-2 ring-amber-500")}>
+            {armed?.action === "accept" ? tr("もう一度押して確定", "Press again to confirm") : item.acceptLabel}
           </Button>
         </div>
       </div>

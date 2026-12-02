@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { errorText, peekCache, remember } from "../../lib/ui";
+import { lang } from "../../lib/lang";
+import { tr } from "../../lib/i18n";
 import type { Rpc } from "../../lib/ui";
 import type { ConfigFile, RuntimeScope } from "./contract";
 import { FixWithAI } from "../director/fix-ui";
@@ -33,62 +35,72 @@ interface Group {
   fields: Field[];
 }
 
-const GROUPS: Group[] = [
+function buildGroups(): Group[] {
+  return [
   {
-    title: "全般",
+    title: tr("全般", "General"),
     fields: [
-      { key: "language", label: "表示言語", hint: "TAKT の画面・メッセージの言語", type: "enum", scope: "both", options: [{ value: "ja", label: "日本語（ja）" }, { value: "en", label: "English（en）" }], fallback: "en" },
-      { key: "base_branch", label: "基準ブランチ（base_branch）", hint: "タスクの作業ブランチの分岐元。空欄ならリモートの既定ブランチ", type: "string", scope: "both" },
-      { key: "branch_name_strategy", label: "ブランチ名の付け方", hint: "romaji は日本語をローマ字にし、ai は AI が名前を考えます", type: "enum", scope: "both", options: [{ value: "romaji", label: "romaji" }, { value: "ai", label: "ai" }], fallback: "romaji" },
-      { key: "vcs_provider", label: "VCS（vcs_provider）", hint: "github.com / gitlab.com 以外のホストでは指定が必要", type: "enum", scope: "both", options: [{ value: "github", label: "github" }, { value: "gitlab", label: "gitlab" }], fallback: "自動判定" },
-      { key: "worktree_dir", label: "クローンの置き場所（worktree_dir）", hint: "空欄なら ../{クローン名}", type: "string", scope: "global" },
-      { key: "auto_fetch", label: "クローン前に fetch（auto_fetch）", hint: "クローンを作る前にリモートを取得して最新にする", type: "bool", scope: "global", fallback: "いいえ" },
-      { key: "minimal_output", label: "AI の出力を抑える（minimal_output）", hint: "CI 向け", type: "bool", scope: "both", fallback: "いいえ" },
-      { key: "enable_builtin_workflows", label: "同梱の workflow を使う", hint: "enable_builtin_workflows", type: "bool", scope: "global", fallback: "はい" },
+      { key: "language", label: tr("表示言語", "TAKT language"), hint: tr("TAKT の画面・メッセージの言語", "Language of TAKT's screens and messages"), type: "enum", scope: "both", options: [{ value: "ja", label: "日本語（ja）" }, { value: "en", label: "English（en）" }], fallback: "en" },
+      { key: "base_branch", label: tr("基準ブランチ（base_branch）", "Base branch (base_branch)"), hint: tr("タスクの作業ブランチの分岐元。空欄ならリモートの既定ブランチ", "Where task working branches fork from. Empty uses the remote's default branch"), type: "string", scope: "both" },
+      { key: "branch_name_strategy", label: tr("ブランチ名の付け方", "Branch naming"), hint: tr("romaji は日本語をローマ字にし、ai は AI が名前を考えます", "romaji transliterates Japanese to Latin letters; ai lets the AI pick a name"), type: "enum", scope: "both", options: [{ value: "romaji", label: "romaji" }, { value: "ai", label: "ai" }], fallback: "romaji" },
+      { key: "vcs_provider", label: "VCS（vcs_provider）", hint: tr("github.com / gitlab.com 以外のホストでは指定が必要", "Required for hosts other than github.com / gitlab.com"), type: "enum", scope: "both", options: [{ value: "github", label: "github" }, { value: "gitlab", label: "gitlab" }], fallback: tr("自動判定", "auto-detect") },
+      { key: "worktree_dir", label: tr("クローンの置き場所（worktree_dir）", "Clone location (worktree_dir)"), hint: tr("空欄なら ../{クローン名}", "Empty uses ../{clone name}"), type: "string", scope: "global" },
+      { key: "auto_fetch", label: tr("クローン前に fetch（auto_fetch）", "Fetch before cloning (auto_fetch)"), hint: tr("クローンを作る前にリモートを取得して最新にする", "Fetch the remote to get the latest before creating a clone"), type: "bool", scope: "global", fallback: tr("いいえ", "No") },
+      { key: "minimal_output", label: tr("AI の出力を抑える（minimal_output）", "Reduce AI output (minimal_output)"), hint: tr("CI 向け", "For CI"), type: "bool", scope: "both", fallback: tr("いいえ", "No") },
+      { key: "enable_builtin_workflows", label: tr("同梱の workflow を使う", "Use bundled workflows"), hint: "enable_builtin_workflows", type: "bool", scope: "global", fallback: tr("はい", "Yes") },
     ],
   },
   {
-    title: "実行",
+    title: tr("実行", "Run"),
     fields: [
-      { key: "concurrency", label: "同時に動かすタスク数（concurrency）", hint: "takt run / watch の並列数。1〜10", type: "int", scope: "both", min: 1, max: 10, fallback: "1" },
-      { key: "task_poll_interval_ms", label: "新しいタスクの確認間隔（ミリ秒）", hint: "task_poll_interval_ms。100〜5000", type: "int", scope: "both", min: 100, max: 5000, fallback: "500" },
-      { key: "auto_requeue_max_attempts", label: "失敗時の自動やり直し回数", hint: "auto_requeue_max_attempts。0 で自動やり直しなし", type: "int", scope: "both", min: 0, fallback: "0" },
-      { key: "ignore_exceed", label: "反復上限を無視（ignore_exceed）", hint: "takt run / watch で反復回数の上限を超えても続ける", type: "bool", scope: "both", fallback: "いいえ" },
-      { key: "interactive_preview_steps", label: "対話モードのステップ先読み数", hint: "interactive_preview_steps。0〜10", type: "int", scope: "both", min: 0, max: 10, fallback: "3" },
-      { key: "sync_project_local_takt_on_retry", label: "再試行時に .takt を同期", hint: "sync_project_local_takt_on_retry", type: "bool", scope: "both", fallback: "はい" },
+      { key: "concurrency", label: tr("同時に動かすタスク数（concurrency）", "Concurrent tasks (concurrency)"), hint: tr("takt run / watch の並列数。1〜10", "Parallelism of takt run / watch. 1-10"), type: "int", scope: "both", min: 1, max: 10, fallback: "1" },
+      { key: "task_poll_interval_ms", label: tr("新しいタスクの確認間隔（ミリ秒）", "New task check interval (ms)"), hint: tr("task_poll_interval_ms。100〜5000", "task_poll_interval_ms. 100-5000"), type: "int", scope: "both", min: 100, max: 5000, fallback: "500" },
+      { key: "auto_requeue_max_attempts", label: tr("失敗時の自動やり直し回数", "Automatic retries on failure"), hint: tr("auto_requeue_max_attempts。0 で自動やり直しなし", "auto_requeue_max_attempts. 0 disables automatic retries"), type: "int", scope: "both", min: 0, fallback: "0" },
+      { key: "ignore_exceed", label: tr("反復上限を無視（ignore_exceed）", "Ignore iteration limit (ignore_exceed)"), hint: tr("takt run / watch で反復回数の上限を超えても続ける", "Keep going in takt run / watch even past the iteration limit"), type: "bool", scope: "both", fallback: tr("いいえ", "No") },
+      { key: "interactive_preview_steps", label: tr("対話モードのステップ先読み数", "Conversation mode step lookahead"), hint: tr("interactive_preview_steps。0〜10", "interactive_preview_steps. 0-10"), type: "int", scope: "both", min: 0, max: 10, fallback: "3" },
+      { key: "sync_project_local_takt_on_retry", label: tr("再試行時に .takt を同期", "Sync .takt on retry"), hint: "sync_project_local_takt_on_retry", type: "bool", scope: "both", fallback: tr("はい", "Yes") },
     ],
   },
   {
-    title: "プルリクエスト",
+    title: tr("プルリクエスト", "Pull requests"),
     fields: [
-      { key: "auto_pr", label: "実行後に PR を作成（auto_pr）", hint: "worktree で実行したあと PR を自動作成", type: "bool", scope: "both" },
-      { key: "draft_pr", label: "ドラフトで作る（draft_pr）", hint: "自動作成する PR をドラフトにする", type: "bool", scope: "both", fallback: "いいえ" },
+      { key: "auto_pr", label: tr("実行後に PR を作成（auto_pr）", "Create a PR after running (auto_pr)"), hint: tr("worktree で実行したあと PR を自動作成", "Automatically create a PR after running in a worktree"), type: "bool", scope: "both" },
+      { key: "draft_pr", label: tr("ドラフトで作る（draft_pr）", "Create as draft (draft_pr)"), hint: tr("自動作成する PR をドラフトにする", "Make automatically created PRs drafts"), type: "bool", scope: "both", fallback: tr("いいえ", "No") },
     ],
   },
   {
-    title: "マネージャー / ディレクターの Slack",
+    title: tr("マネージャー / ディレクターの Slack", "Manager / Director Slack"),
     fields: [
-      { key: "manager.slack.channel_id", label: "マネージャーのチャンネル ID", hint: "manager.slack.channel_id（例: C0MGR）。トークンはここには書かず、daemon を起動するシェルの環境変数 TAKT_SLACK_APP_TOKEN / TAKT_SLACK_BOT_TOKEN に設定します", type: "string", scope: "global" },
-      { key: "manager.slack.allowed_user_ids", label: "マネージャーを操作できるユーザー", hint: "manager.slack.allowed_user_ids。Slack のユーザー ID をカンマ区切りで入力（空にすると誰も操作できません）", type: "list", scope: "global" },
-      { key: "director.slack.channel_id", label: "ディレクターのチャンネル ID", hint: "director.slack.channel_id（例: C0DIR）。マネージャーと同じ Slack App を使い、ボットをチャンネルに招待します", type: "string", scope: "global" },
-      { key: "director.slack.allowed_user_ids", label: "ディレクターと話せるユーザー", hint: "director.slack.allowed_user_ids。発言と、登録・問い合わせのボタン操作に適用されます。変更後は daemon を再起動してください", type: "list", scope: "global" },
+      { key: "manager.slack.channel_id", label: tr("マネージャーのチャンネル ID", "Manager channel ID"), hint: tr("manager.slack.channel_id（例: C0MGR）。トークンはここには書かず、daemon を起動するシェルの環境変数 TAKT_SLACK_APP_TOKEN / TAKT_SLACK_BOT_TOKEN に設定します", "manager.slack.channel_id (e.g. C0MGR). Do not put tokens here; set them in the environment variables TAKT_SLACK_APP_TOKEN / TAKT_SLACK_BOT_TOKEN of the shell that starts the daemon"), type: "string", scope: "global" },
+      { key: "manager.slack.allowed_user_ids", label: tr("マネージャーを操作できるユーザー", "Users who can operate the Manager"), hint: tr("manager.slack.allowed_user_ids。Slack のユーザー ID をカンマ区切りで入力（空にすると誰も操作できません）", "manager.slack.allowed_user_ids. Comma-separated Slack user IDs (if empty, nobody can operate it)"), type: "list", scope: "global" },
+      { key: "director.slack.channel_id", label: tr("ディレクターのチャンネル ID", "Director channel ID"), hint: tr("director.slack.channel_id（例: C0DIR）。マネージャーと同じ Slack App を使い、ボットをチャンネルに招待します", "director.slack.channel_id (e.g. C0DIR). Uses the same Slack app as the Manager; invite the bot to the channel"), type: "string", scope: "global" },
+      { key: "director.slack.allowed_user_ids", label: tr("ディレクターと話せるユーザー", "Users who can talk to the Director"), hint: tr("director.slack.allowed_user_ids。発言と、登録・問い合わせのボタン操作に適用されます。変更後は daemon を再起動してください", "director.slack.allowed_user_ids. Applies to messages and to the register / inquire buttons. Restart the daemon after changing it"), type: "list", scope: "global" },
     ],
   },
   {
-    title: "通知とスリープ",
+    title: tr("通知とスリープ", "Notifications and sleep"),
     fields: [
-      { key: "prevent_sleep", label: "スリープを防ぐ（prevent_sleep）", hint: "macOS の caffeinate を使う", type: "bool", scope: "global", fallback: "いいえ" },
-      { key: "notification_sound", label: "通知音（notification_sound）", hint: "通知音全体のオン・オフ", type: "bool", scope: "global", fallback: "はい" },
-      { key: "notification_sound_events.iteration_limit", label: "通知音: 反復の上限に達したとき", hint: "notification_sound_events.iteration_limit", type: "bool", scope: "global" },
-      { key: "notification_sound_events.workflow_complete", label: "通知音: workflow が完了したとき", hint: "notification_sound_events.workflow_complete", type: "bool", scope: "global" },
-      { key: "notification_sound_events.workflow_abort", label: "通知音: workflow が中断したとき", hint: "notification_sound_events.workflow_abort", type: "bool", scope: "global" },
-      { key: "notification_sound_events.run_complete", label: "通知音: run が完了したとき", hint: "notification_sound_events.run_complete", type: "bool", scope: "global" },
-      { key: "notification_sound_events.run_abort", label: "通知音: run が中断したとき", hint: "notification_sound_events.run_abort", type: "bool", scope: "global" },
+      { key: "prevent_sleep", label: tr("スリープを防ぐ（prevent_sleep）", "Prevent sleep (prevent_sleep)"), hint: tr("macOS の caffeinate を使う", "Uses macOS caffeinate"), type: "bool", scope: "global", fallback: tr("いいえ", "No") },
+      { key: "notification_sound", label: tr("通知音（notification_sound）", "Notification sound (notification_sound)"), hint: tr("通知音全体のオン・オフ", "Turn all notification sounds on or off"), type: "bool", scope: "global", fallback: tr("はい", "Yes") },
+      { key: "notification_sound_events.iteration_limit", label: tr("通知音: 反復の上限に達したとき", "Sound: when the iteration limit is reached"), hint: "notification_sound_events.iteration_limit", type: "bool", scope: "global" },
+      { key: "notification_sound_events.workflow_complete", label: tr("通知音: workflow が完了したとき", "Sound: when a workflow completes"), hint: "notification_sound_events.workflow_complete", type: "bool", scope: "global" },
+      { key: "notification_sound_events.workflow_abort", label: tr("通知音: workflow が中断したとき", "Sound: when a workflow aborts"), hint: "notification_sound_events.workflow_abort", type: "bool", scope: "global" },
+      { key: "notification_sound_events.run_complete", label: tr("通知音: run が完了したとき", "Sound: when a run completes"), hint: "notification_sound_events.run_complete", type: "bool", scope: "global" },
+      { key: "notification_sound_events.run_abort", label: tr("通知音: run が中断したとき", "Sound: when a run aborts"), hint: "notification_sound_events.run_abort", type: "bool", scope: "global" },
     ],
   },
 ];
+}
 
-const ALL_FIELDS = GROUPS.flatMap((group) => group.fields);
+let groupsCache: { lang: string; groups: Group[] } | null = null;
+/** Built per language (not at module load) and kept, so field objects stay the same between renders. */
+function getGroups(): Group[] {
+  const current = lang();
+  if (!groupsCache || groupsCache.lang !== current) groupsCache = { lang: current, groups: buildGroups() };
+  return groupsCache.groups;
+}
+const getFields = (): Field[] => getGroups().flatMap((group) => group.fields);
+
 
 /** Every word of the query appears in the text (case-insensitive). */
 export function matchesQuery(text: string, query: string): boolean {
@@ -103,10 +115,10 @@ function fieldText(group: Group, field: Field): string {
 
 /** How many config.yaml fields the query finds (all of them for an empty query). */
 export function configMatchCount(query: string): number {
-  if (query.trim() === "") return ALL_FIELDS.length;
-  return GROUPS.reduce((count, group) => count + group.fields.filter((field) => matchesQuery(fieldText(group, field), query)).length, 0);
+  if (query.trim() === "") return getFields().length;
+  return getGroups().reduce((count, group) => count + group.fields.filter((field) => matchesQuery(fieldText(group, field), query)).length, 0);
 }
-const FORM_ROOTS = new Set(ALL_FIELDS.map((field) => field.key.split(".")[0] as string));
+const FORM_ROOTS = new Set(getFields().map((field) => field.key.split(".")[0] as string));
 
 function valueAt(data: unknown, key: string): unknown {
   let current: unknown = data;
@@ -135,9 +147,9 @@ function parseDraft(field: Field, draft: string): string | number | boolean | st
 function fieldProblem(field: Field, draft: string): string | null {
   if (draft === "" || field.type !== "int") return null;
   const value = Number(draft);
-  if (!Number.isInteger(value)) return "整数で入力してください";
-  if (field.min !== undefined && value < field.min) return `${field.min} 以上`;
-  if (field.max !== undefined && value > field.max) return `${field.max} 以下`;
+  if (!Number.isInteger(value)) return tr("整数で入力してください", "Enter a whole number");
+  if (field.min !== undefined && value < field.min) return tr(`${field.min} 以上`, `${field.min} or more`);
+  if (field.max !== undefined && value > field.max) return tr(`${field.max} 以下`, `${field.max} or less`);
   return null;
 }
 
@@ -146,16 +158,16 @@ function Control({ field, value, onChange }: { field: Field; value: string; onCh
   if (field.type === "bool") {
     return (
       <select aria-label={field.label} value={value} onChange={(event) => onChange(event.target.value)} className={base}>
-        <option value="">未設定</option>
-        <option value="true">はい</option>
-        <option value="false">いいえ</option>
+        <option value="">{tr("未設定", "Not set")}</option>
+        <option value="true">{tr("はい", "Yes")}</option>
+        <option value="false">{tr("いいえ", "No")}</option>
       </select>
     );
   }
   if (field.type === "enum") {
     return (
       <select aria-label={field.label} value={value} onChange={(event) => onChange(event.target.value)} className={base}>
-        <option value="">未設定</option>
+        <option value="">{tr("未設定", "Not set")}</option>
         {field.options?.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -170,7 +182,7 @@ function Control({ field, value, onChange }: { field: Field; value: string; onCh
       value={value}
       inputMode={field.type === "int" ? "numeric" : undefined}
       onChange={(event) => onChange(event.target.value)}
-      placeholder="未設定"
+      placeholder={tr("未設定", "Not set")}
       className="h-8 w-56 max-w-full"
     />
   );
@@ -181,7 +193,7 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
   const [file, setFile] = useState<ConfigFile | null>(() => peekCache<ConfigFile>(cacheKey));
   const [draft, setDraft] = useState<Record<string, string>>(() => {
     const cached = peekCache<ConfigFile>(cacheKey);
-    return cached ? Object.fromEntries(ALL_FIELDS.map((field) => [field.key, toDraft(valueAt(cached.data, field.key))])) : {};
+    return cached ? Object.fromEntries(getFields().map((field) => [field.key, toDraft(valueAt(cached.data, field.key))])) : {};
   });
   const [raw, setRaw] = useState(() => peekCache<ConfigFile>(cacheKey)?.text ?? "");
   const [rawOpen, setRawOpen] = useState(false);
@@ -194,7 +206,7 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
     remember(`config:${next.path}`, next);
     setFile(next);
     setRaw(next.text);
-    setDraft(Object.fromEntries(ALL_FIELDS.map((field) => [field.key, toDraft(valueAt(next.data, field.key))])));
+    setDraft(Object.fromEntries(getFields().map((field) => [field.key, toDraft(valueAt(next.data, field.key))])));
   }, []);
 
   useEffect(() => {
@@ -217,7 +229,7 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
     };
   }, [rpc, projectId, scope, adopt, cacheKey]);
 
-  const fields = useMemo(() => ALL_FIELDS.filter((field) => scope === "global" || field.scope === "both"), [scope]);
+  const fields = useMemo(() => getFields().filter((field) => scope === "global" || field.scope === "both"), [scope]);
   const changed = useMemo(() => {
     if (!file) return [];
     return fields.filter((field) => (draft[field.key] ?? "") !== toDraft(valueAt(file.data, field.key)));
@@ -226,11 +238,11 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
 
   const afterSave = (result: { ok: boolean; error: string | null; backup: string | null; file: ConfigFile | null }) => {
     if (!result.ok) {
-      setError(`保存しませんでした。\n${result.error ?? ""}`);
+      setError(tr(`保存しませんでした。\n${result.error ?? ""}`, `Not saved.\n${result.error ?? ""}`));
       return;
     }
     if (result.file) adopt(result.file);
-    setNotice(`保存しました${result.backup ? `（元のファイル: ${result.backup.split("/").at(-1)}）` : ""}`);
+    setNotice(result.backup ? tr(`保存しました（元のファイル: ${result.backup.split("/").at(-1)}）`, `Saved (original file: ${result.backup.split("/").at(-1)})`) : tr("保存しました", "Saved"));
   };
 
   const save = async () => {
@@ -276,23 +288,23 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{file?.path}</span>
           {file ? (
             file.validation.ok ? (
-              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">{file.exists ? "TAKT の検証 OK" : "まだありません"}</span>
+              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">{file.exists ? tr("TAKT の検証 OK", "Passes TAKT validation") : tr("まだありません", "Not created yet")}</span>
             ) : (
-              <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-[11px] text-destructive">TAKT の検証でエラー</span>
+              <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-[11px] text-destructive">{tr("TAKT の検証でエラー", "TAKT validation error")}</span>
             )
           ) : null}
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
           {scope === "global"
-            ? "~/.takt/config.yaml です。「未設定」の項目はファイルに書き込まれず、TAKT の既定値が使われます。"
-            : "プロジェクトの .takt/config.yaml です。「未設定」の項目には全体の設定（なければ既定値）が使われます。"}
-          保存する前に TAKT 自身のスキーマで検証し、元のファイルをバックアップします。コメントは保持されます。
+            ? tr("~/.takt/config.yaml です。「未設定」の項目はファイルに書き込まれず、TAKT の既定値が使われます。", "This is ~/.takt/config.yaml. Items left \"Not set\" are not written to the file, and TAKT's defaults apply.")
+            : tr("プロジェクトの .takt/config.yaml です。「未設定」の項目には全体の設定（なければ既定値）が使われます。", "This is the project's .takt/config.yaml. Items left \"Not set\" use the global setting (or the default if there is none).")}{" "}
+          {tr("保存する前に TAKT 自身のスキーマで検証し、元のファイルをバックアップします。コメントは保持されます。", "Before saving, the result is validated with TAKT's own schema and the original file is backed up. Comments are kept.")}
         </p>
         {file?.validation.warning ? <p className="mt-1 whitespace-pre-wrap text-xs text-amber-700 dark:text-amber-400">{file.validation.warning}</p> : null}
         {file && !file.validation.ok ? <pre className="mt-2 whitespace-pre-wrap rounded bg-destructive/10 p-2 text-[11px] text-destructive">{file.validation.error}</pre> : null}
         {file && !file.validation.ok ? (
           <div className="mt-2 flex">
-            <FixWithAI rpc={rpc} projectId={projectId} title={`${file.path} が TAKT の検証を通らない`} problem={`ファイル: ${file.path}\n\nTAKT（GlobalConfigSchema / ProjectConfigSchema）の検証エラー:\n${file.validation.error ?? ""}`} />
+            <FixWithAI rpc={rpc} projectId={projectId} title={tr(`${file.path} が TAKT の検証を通らない`, `${file.path} fails TAKT validation`)} problem={tr(`ファイル: ${file.path}\n\nTAKT（GlobalConfigSchema / ProjectConfigSchema）の検証エラー:\n${file.validation.error ?? ""}`, `File: ${file.path}\n\nTAKT (GlobalConfigSchema / ProjectConfigSchema) validation error:\n${file.validation.error ?? ""}`)} />
           </div>
         ) : null}
       </div>
@@ -301,10 +313,10 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
       {error ? <pre className="whitespace-pre-wrap text-sm text-destructive">{error}</pre> : null}
 
       {file === null ? (
-        <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">読み込み中…</div>
+        <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{tr("読み込み中…", "Loading…")}</div>
       ) : (
         <>
-          {GROUPS.map((group) => {
+          {getGroups().map((group) => {
             const visible = group.fields.filter((field) => fields.includes(field) && (query.trim() === "" || matchesQuery(fieldText(group, field), query)));
             if (visible.length === 0) return null;
             return (
@@ -320,11 +332,11 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
                         <div className="min-w-0 basis-72 flex-1">
                           <div className="text-sm">
                             {field.label}
-                            {edited ? <span className="ml-1.5 text-[11px] text-amber-600 dark:text-amber-400">変更あり</span> : null}
+                            {edited ? <span className="ml-1.5 text-[11px] text-amber-600 dark:text-amber-400">{tr("変更あり", "Modified")}</span> : null}
                           </div>
                           <div className="text-[11px] text-muted-foreground">
                             {field.hint}
-                            {field.fallback ? `（既定: ${field.fallback}）` : ""}
+                            {field.fallback ? tr(`（既定: ${field.fallback}）`, ` (default: ${field.fallback})`) : ""}
                           </div>
                         </div>
                         <Control field={field} value={value} onChange={(next) => setDraft((current) => ({ ...current, [field.key]: next }))} />
@@ -340,18 +352,18 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
           <div className="sticky bottom-0 flex items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-2 backdrop-blur">
             <Button size="sm" disabled={busy || changed.length === 0 || problems.length > 0} onClick={() => void save()}>
               <Icon name={busy ? "Spinner" : "Check"} className="size-3.5" />
-              検証して保存{changed.length > 0 ? `（${changed.length} 件）` : ""}
+              {tr("検証して保存", "Validate and save")}{changed.length > 0 ? tr(`（${changed.length} 件）`, ` (${changed.length} ${changed.length === 1 ? "change" : "changes"})`) : ""}
             </Button>
             <Button size="sm" variant="ghost" disabled={busy || changed.length === 0} onClick={() => file && adopt(file)}>
-              変更を戻す
+              {tr("変更を戻す", "Discard changes")}
             </Button>
-            {otherKeys.length > 0 ? <span className="ml-auto truncate text-[11px] text-muted-foreground">フォームにないキー: {otherKeys.join(", ")}（YAML で編集）</span> : null}
+            {otherKeys.length > 0 ? <span className="ml-auto truncate text-[11px] text-muted-foreground">{tr(`フォームにないキー: ${otherKeys.join(", ")}（YAML で編集）`, `Keys not in the form: ${otherKeys.join(", ")} (edit in YAML)`)}</span> : null}
           </div>
 
           <section>
             <button type="button" className="flex items-center gap-1 text-sm font-semibold" onClick={() => setRawOpen(!rawOpen)} aria-expanded={rawOpen}>
               <Icon name={rawOpen ? "ChevronDown" : "ChevronRight"} className="size-3.5" />
-              YAML を直接編集
+              {tr("YAML を直接編集", "Edit YAML directly")}
             </button>
             {rawOpen ? (
               <div className="mt-2">
@@ -365,10 +377,10 @@ export function ConfigPanel({ rpc, projectId, scope, query = "" }: { rpc: Rpc; p
                 />
                 <div className="mt-2 flex gap-2">
                   <Button size="sm" disabled={busy || raw === file.text} onClick={() => void saveRaw()}>
-                    検証して保存
+                    {tr("検証して保存", "Validate and save")}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => setRaw(file.text)}>
-                    元に戻す
+                    {tr("元に戻す", "Revert")}
                   </Button>
                 </div>
               </div>

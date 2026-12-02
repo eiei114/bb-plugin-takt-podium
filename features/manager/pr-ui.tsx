@@ -8,14 +8,16 @@ import { cn } from "@/lib/utils";
 import type { PrFlow, PrItem, PrJob } from "./contract";
 import { EmptyState, ErrorLine, errorText, formatTime, Section, Select, Textarea, useAction, type Rpc, useCachedState } from "../../lib/ui";
 import { Chip, ConfirmButton, Field, JobLog } from "./parts";
+import { tr } from "../../lib/i18n";
+import { lang } from "../../lib/lang";
 
-const WORKFLOW_OPTIONS = [
-  { value: "", label: "既定（マージまで進める）" },
-  { value: "merge-prepare", label: "merge-prepare（マージ直前まで準備）" },
-  { value: "merge-review", label: "merge-review（レビューコメントのみ）" },
-  { value: "merge-review-fix", label: "merge-review-fix（修正してマージ・並列レビュー）" },
-  { value: "merge-review-fix-simple", label: "merge-review-fix-simple（既定と同じ）" },
-  { value: "merge-review-ci", label: "merge-review-ci（CI が成功した PR のみ）" },
+const workflowOptions = () => [
+  { value: "", label: tr("既定（マージまで進める）", "Default (go through to merge)") },
+  { value: "merge-prepare", label: tr("merge-prepare（マージ直前まで準備）", "merge-prepare (prepare up to just before merging)") },
+  { value: "merge-review", label: tr("merge-review（レビューコメントのみ）", "merge-review (review comments only)") },
+  { value: "merge-review-fix", label: tr("merge-review-fix（修正してマージ・並列レビュー）", "merge-review-fix (fix and merge, parallel review)") },
+  { value: "merge-review-fix-simple", label: tr("merge-review-fix-simple（既定と同じ）", "merge-review-fix-simple (same as default)") },
+  { value: "merge-review-ci", label: tr("merge-review-ci（CI が成功した PR のみ）", "merge-review-ci (only PRs whose CI passed)") },
 ];
 
 type MergeFlow = Extract<PrFlow, { flow: "merge" }>;
@@ -26,18 +28,18 @@ function workflowOf(value: string): MergeFlow["workflow"] {
 }
 
 function mergeEffect(workflow: string): string {
-  if (workflow === "merge-prepare") return "PR をマージ直前まで整えます（マージはしません）";
-  if (workflow === "merge-review") return "レビューして評価コメントを PR に付けます（コードは変えません）";
-  if (workflow === "merge-review-ci") return "CI が成功済みの PR をレビューし、評価コメントを付けます";
-  return "PR を最新の base に同期し、必要なら修正を push し、CI が通ればマージします";
+  if (workflow === "merge-prepare") return tr("PR をマージ直前まで整えます（マージはしません）", "Gets the PR ready right before merging (does not merge)");
+  if (workflow === "merge-review") return tr("レビューして評価コメントを PR に付けます（コードは変えません）", "Reviews and leaves an evaluation comment on the PR (does not change code)");
+  if (workflow === "merge-review-ci") return tr("CI が成功済みの PR をレビューし、評価コメントを付けます", "Reviews PRs whose CI has passed and leaves an evaluation comment");
+  return tr("PR を最新の base に同期し、必要なら修正を push し、CI が通ればマージします", "Syncs the PR with the latest base, pushes fixes if needed, and merges once CI passes");
 }
 
-const CHECK_CHIP: Record<PrItem["checks"], { label: string; tone: "ok" | "warn" | "bad" | "muted" }> = {
-  success: { label: "CI 成功", tone: "ok" },
-  failure: { label: "CI 失敗", tone: "bad" },
-  pending: { label: "CI 実行中", tone: "warn" },
-  none: { label: "CI なし", tone: "muted" },
-};
+const checkChip = (): Record<PrItem["checks"], { label: string; tone: "ok" | "warn" | "bad" | "muted" }> => ({
+  success: { label: tr("CI 成功", "CI passed"), tone: "ok" },
+  failure: { label: tr("CI 失敗", "CI failed"), tone: "bad" },
+  pending: { label: tr("CI 実行中", "CI running"), tone: "warn" },
+  none: { label: tr("CI なし", "No CI"), tone: "muted" },
+});
 
 function JobCard({ job, onStop, busy }: { job: PrJob; onStop: () => void; busy: boolean }) {
   const failed = !job.running && job.exitCode !== null && job.exitCode !== 0;
@@ -45,11 +47,11 @@ function JobCard({ job, onStop, busy }: { job: PrJob; onStop: () => void; busy: 
     <div className="rounded-lg border border-border bg-card p-3 text-sm">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="font-medium">takt {job.mode}</span>
-        {job.running ? <Chip tone="ok">実行中</Chip> : job.exitCode === 0 ? <Chip>完了</Chip> : failed ? <Chip tone="bad">失敗（終了コード {job.exitCode}）</Chip> : <Chip tone="warn">終了（結果不明）</Chip>}
-        {job.startedAt ? <span className="text-xs text-muted-foreground">{formatTime(job.startedAt)} 開始</span> : null}
+        {job.running ? <Chip tone="ok">{tr("実行中", "Running")}</Chip> : job.exitCode === 0 ? <Chip>{tr("完了", "Completed")}</Chip> : failed ? <Chip tone="bad">{tr(`失敗（終了コード ${job.exitCode}）`, `Failed (exit code ${job.exitCode})`)}</Chip> : <Chip tone="warn">{tr("終了（結果不明）", "Ended (result unknown)")}</Chip>}
+        {job.startedAt ? <span className="text-xs text-muted-foreground">{tr(`${formatTime(job.startedAt)} 開始`, `Started ${formatTime(job.startedAt)}`)}</span> : null}
         {job.running ? (
           <span className="ml-auto">
-            <ConfirmButton label="停止" icon="Square" variant="destructive" prompt="実行を中断します。PR に途中の変更やコメントが残ることがあります。" confirmLabel="中断する" disabled={busy} onConfirm={onStop} />
+            <ConfirmButton label={tr("停止", "Stop")} icon="Square" variant="destructive" prompt={tr("実行を中断します。PR に途中の変更やコメントが残ることがあります。", "This interrupts the run. Partial changes or comments may remain on the PR.")} confirmLabel={tr("中断する", "Interrupt")} disabled={busy} onConfirm={onStop} />
           </span>
         ) : null}
       </div>
@@ -144,11 +146,19 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
   return (
     <>
       <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-        <code>takt merge</code> は PR を同期・レビュー・修正して、既定ではマージまで進めます。<code>takt caccia</code> は CodeRabbit の指摘に対応します。どちらも <strong>AI を使い</strong>、GitHub に push・コメント・マージします（<code>gh</code> の認証が必要です）。一度に 1 つだけ実行できます。
+        {lang() === "ja" ? (
+          <>
+            <code>takt merge</code> は PR を同期・レビュー・修正して、既定ではマージまで進めます。<code>takt caccia</code> は CodeRabbit の指摘に対応します。どちらも <strong>AI を使い</strong>、GitHub に push・コメント・マージします（<code>gh</code> の認証が必要です）。一度に 1 つだけ実行できます。
+          </>
+        ) : (
+          <>
+            <code>takt merge</code> syncs, reviews and fixes a PR, and by default goes through to merging it. <code>takt caccia</code> addresses CodeRabbit's findings. Both <strong>use AI</strong> and push, comment and merge on GitHub (<code>gh</code> authentication is required). Only one can run at a time.
+          </>
+        )}
       </div>
 
       {job && (job.mode !== null || job.running) ? (
-        <Section title="実行">
+        <Section title={tr("実行", "Run")}>
           <JobCard job={job} busy={action.busy !== null} onStop={() => void action.run("stop", async () => {
             jobSeq.current++;
             const stopped = await rpc.call("pr_job_stop", { projectId });
@@ -160,24 +170,24 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
       <ErrorLine error={action.error} />
 
       <Section
-        title="PR を選ぶ"
+        title={tr("PR を選ぶ", "Choose a PR")}
         actions={
           <Button size="sm" variant="outline" onClick={loadPrs} disabled={prsLoading}>
             <Icon name={prsLoading ? "Spinner" : "ArrowReloadHorizontal"} className={cn("size-3.5", prsLoading && "animate-spin")} />
-            更新
+            {tr("更新", "Refresh")}
           </Button>
         }
       >
         {prs === null ? (
-          <EmptyState>読み込み中…</EmptyState>
+          <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
         ) : listError ? (
           <EmptyState>
             <span className="whitespace-pre-wrap">{listError}</span>
             <br />
-            PR 番号は下の欄に直接入力できます。
+            {tr("PR 番号は下の欄に直接入力できます。", "You can enter the PR number directly in the field below.")}
           </EmptyState>
         ) : prs.length === 0 ? (
-          <EmptyState>開いている PR はありません。</EmptyState>
+          <EmptyState>{tr("開いている PR はありません。", "No open PRs.")}</EmptyState>
         ) : (
           <ul className="overflow-hidden rounded-lg border border-border bg-card">
             {prs.map((pr) => (
@@ -194,18 +204,18 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
                   <span className="flex items-center gap-2">
                     <span className="shrink-0 text-xs text-muted-foreground">#{pr.number}</span>
                     <span className="min-w-0 flex-1 truncate font-medium">{pr.title}</span>
-                    {pr.recommended ? <Chip tone="ok">おすすめ</Chip> : null}
-                    {pr.mine ? <Chip>あなたの PR</Chip> : null}
-                    {pr.coderabbit === "changes" ? <Chip tone="warn">CodeRabbit: 修正の指摘</Chip> : pr.coderabbit === "commented" ? <Chip tone="warn">CodeRabbit: コメントあり</Chip> : pr.coderabbit === "approved" ? <Chip>CodeRabbit: 承認</Chip> : null}
+                    {pr.recommended ? <Chip tone="ok">{tr("おすすめ", "Recommended")}</Chip> : null}
+                    {pr.mine ? <Chip>{tr("あなたの PR", "Your PR")}</Chip> : null}
+                    {pr.coderabbit === "changes" ? <Chip tone="warn">{tr("CodeRabbit: 修正の指摘", "CodeRabbit: changes requested")}</Chip> : pr.coderabbit === "commented" ? <Chip tone="warn">{tr("CodeRabbit: コメントあり", "CodeRabbit: has comments")}</Chip> : pr.coderabbit === "approved" ? <Chip>{tr("CodeRabbit: 承認", "CodeRabbit: approved")}</Chip> : null}
                     {pr.isDraft ? <Chip>draft</Chip> : null}
-                    <Chip tone={CHECK_CHIP[pr.checks].tone}>{CHECK_CHIP[pr.checks].label}</Chip>
+                    <Chip tone={checkChip()[pr.checks].tone}>{checkChip()[pr.checks].label}</Chip>
                   </span>
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                     <span>{pr.author}</span>
                     <span>
                       {pr.headRefName} → {pr.baseRefName}
                     </span>
-                    {pr.mergeable === "CONFLICTING" ? <span className="text-destructive">競合あり</span> : null}
+                    {pr.mergeable === "CONFLICTING" ? <span className="text-destructive">{tr("競合あり", "Has conflicts")}</span> : null}
                     {pr.reviewDecision ? <span>{pr.reviewDecision}</span> : null}
                     {pr.labels.map((label) => (
                       <Chip key={label}>{label}</Chip>
@@ -218,78 +228,78 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
         )}
       </Section>
 
-      <Section title="この PR に実行">
+      <Section title={tr("この PR に実行", "Run on this PR")}>
         <div className="space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="PR 番号" hint={selected !== null && manual === null ? `一覧で選択中: #${selected}` : "一覧から選ぶか、番号を入力してください"}>
-              <Input value={manualNumber} onChange={(event) => setManualNumber(event.target.value.replace(/^#/, "").split(/\s/)[0] ?? "")} placeholder="例: 123" inputMode="numeric" list="takt-open-prs" />
+            <Field label={tr("PR 番号", "PR number")} hint={selected !== null && manual === null ? tr(`一覧で選択中: #${selected}`, `Selected in the list: #${selected}`) : tr("一覧から選ぶか、番号を入力してください", "Choose from the list or enter a number")}>
+              <Input value={manualNumber} onChange={(event) => setManualNumber(event.target.value.replace(/^#/, "").split(/\s/)[0] ?? "")} placeholder={tr("例: 123", "e.g. 123")} inputMode="numeric" list="takt-open-prs" />
               <datalist id="takt-open-prs">
                 {(prs ?? []).map((pr) => (
                   <option key={pr.number} value={String(pr.number)}>{`#${pr.number} ${pr.recommended ? "★ " : ""}${pr.title}`}</option>
                 ))}
               </datalist>
             </Field>
-            <Field label="merge の workflow">
-              <Select value={workflow} onChange={setWorkflow} label="merge の workflow" options={WORKFLOW_OPTIONS} />
+            <Field label={tr("merge の workflow", "Merge workflow")}>
+              <Select value={workflow} onChange={setWorkflow} label={tr("merge の workflow", "Merge workflow")} options={workflowOptions()} />
             </Field>
           </div>
           <div className="flex flex-wrap gap-2">
             <ConfirmButton
               label={target !== null ? `takt merge #${target}` : "takt merge"}
               icon="GitMerge"
-              prompt={`#${target ?? "?"}: ${mergeEffect(workflow)}。AI を使い、GitHub に変更を加えます。`}
-              confirmLabel="merge を実行"
+              prompt={tr(`#${target ?? "?"}: ${mergeEffect(workflow)}。AI を使い、GitHub に変更を加えます。`, `#${target ?? "?"}: ${mergeEffect(workflow)}. Uses AI and makes changes on GitHub.`)}
+              confirmLabel={tr("merge を実行", "Run merge")}
               disabled={target === null || running || action.busy !== null}
               onConfirm={() => void start({ flow: "merge", pr: target ?? 1, labels: [], managedByTakt: false, includeForks: false, includeDraft: false, workflow: workflowOf(workflow) })}
             />
             <ConfirmButton
               label={target !== null ? `takt caccia #${target}` : "takt caccia"}
               icon="MessageSquare"
-              prompt={`#${target ?? "?"}: CodeRabbit の指摘を待ち、未解決のスレッドに AI で対応して push し、スレッドを解決します（最大 30 分ほど待つことがあります）。`}
-              confirmLabel="caccia を実行"
+              prompt={tr(`#${target ?? "?"}: CodeRabbit の指摘を待ち、未解決のスレッドに AI で対応して push し、スレッドを解決します（最大 30 分ほど待つことがあります）。`, `#${target ?? "?"}: Waits for CodeRabbit's findings, addresses unresolved threads with AI, pushes, and resolves the threads (it may wait up to about 30 minutes).`)}
+              confirmLabel={tr("caccia を実行", "Run caccia")}
               disabled={target === null || running || action.busy !== null}
               onConfirm={() => void start({ flow: "caccia", pr: target ?? 1 })}
             />
           </div>
-          {running ? <p className="text-xs text-muted-foreground">別の処理が実行中です。終了するか停止してから始めてください。</p> : null}
+          {running ? <p className="text-xs text-muted-foreground">{tr("別の処理が実行中です。終了するか停止してから始めてください。", "Another run is in progress. Wait for it to finish or stop it before starting.")}</p> : null}
         </div>
       </Section>
 
       <details className="mt-5 rounded-lg border border-border bg-card">
-        <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">条件で選んで merge（複数の PR）</summary>
+        <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">{tr("条件で選んで merge（複数の PR）", "Merge by conditions (multiple PRs)")}</summary>
         <div className="space-y-3 border-t border-border p-3 text-sm">
           <p className="text-xs text-muted-foreground">
-            選択テキストを書くと、AI が各 PR のタイトル・本文・ラベル・ブランチ名・変更ファイル名から対象を選びます（diff は見ません）。下の条件は先に候補を絞ります。条件を一つも指定しないと実行できません。draft と fork は既定で除外されます。
+            {tr("選択テキストを書くと、AI が各 PR のタイトル・本文・ラベル・ブランチ名・変更ファイル名から対象を選びます（diff は見ません）。下の条件は先に候補を絞ります。条件を一つも指定しないと実行できません。draft と fork は既定で除外されます。", "Write a selection text and the AI picks targets from each PR's title, body, labels, branch names and changed file names (it does not look at the diff). The conditions below narrow the candidates first. You cannot run without specifying at least one condition. Drafts and forks are excluded by default.")}
           </p>
-          <Field label="選択テキスト（AI）" hint="例: プロンプトの変更以外すべて">
+          <Field label={tr("選択テキスト（AI）", "Selection text (AI)")} hint={tr("例: プロンプトの変更以外すべて", "e.g. everything except prompt changes")}>
             <Textarea rows={2} value={text} onChange={(event) => setText(event.target.value)} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="作者（login）">
+            <Field label={tr("作者（login）", "Author (login)")}>
               <Input value={author} onChange={(event) => setAuthor(event.target.value)} />
             </Field>
-            <Field label="ラベル（カンマ区切り。すべてに一致する PR）">
+            <Field label={tr("ラベル（カンマ区切り。すべてに一致する PR）", "Labels (comma-separated; PRs matching all)")}>
               <Input value={labels} onChange={(event) => setLabels(event.target.value)} />
             </Field>
-            <Field label="base ブランチ">
+            <Field label={tr("base ブランチ", "Base branch")}>
               <Input value={base} onChange={(event) => setBase(event.target.value)} />
             </Field>
-            <Field label="head ブランチ（* が使えます）">
+            <Field label={tr("head ブランチ（* が使えます）", "Head branch (* wildcards allowed)")}>
               <Input value={head} onChange={(event) => setHead(event.target.value)} />
             </Field>
-            <Field label="同時実行数（1〜8）">
-              <Input value={concurrency} onChange={(event) => setConcurrency(event.target.value)} inputMode="numeric" placeholder="既定 2" />
+            <Field label={tr("同時実行数（1〜8）", "Concurrency (1-8)")}>
+              <Input value={concurrency} onChange={(event) => setConcurrency(event.target.value)} inputMode="numeric" placeholder={tr("既定 2", "Default 2")} />
             </Field>
             <Field label="workflow">
-              <Select value={workflow} onChange={setWorkflow} label="merge の workflow（条件）" options={WORKFLOW_OPTIONS} />
+              <Select value={workflow} onChange={setWorkflow} label={tr("merge の workflow（条件）", "Merge workflow (conditions)")} options={workflowOptions()} />
             </Field>
           </div>
           <div className="flex flex-wrap gap-4 text-xs">
             {(
               [
-                ["TAKT が作成した PR のみ", managed, setManaged],
-                ["fork を含める", forks, setForks],
-                ["draft を含める", drafts, setDrafts],
+                [tr("TAKT が作成した PR のみ", "Only PRs created by TAKT"), managed, setManaged],
+                [tr("fork を含める", "Include forks"), forks, setForks],
+                [tr("draft を含める", "Include drafts"), drafts, setDrafts],
               ] as const
             ).map(([label, value, set]) => (
               <label key={label} className="flex items-center gap-2">
@@ -299,10 +309,10 @@ export function PrPanel({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
             ))}
           </div>
           <ConfirmButton
-            label="選択して merge"
+            label={tr("選択して merge", "Select and merge")}
             icon="GitMerge"
-            prompt={`条件に合う PR を選び（AI）、選ばれた PR すべてに実行します。${mergeEffect(workflow)}。確認なしで始まります。`}
-            confirmLabel="merge を実行"
+            prompt={tr(`条件に合う PR を選び（AI）、選ばれた PR すべてに実行します。${mergeEffect(workflow)}。確認なしで始まります。`, `Selects PRs matching the conditions (AI) and runs on every selected PR. ${mergeEffect(workflow)}. It starts without further confirmation.`)}
+            confirmLabel={tr("merge を実行", "Run merge")}
             disabled={!hasCondition || running || action.busy !== null}
             onConfirm={() =>
               void start({

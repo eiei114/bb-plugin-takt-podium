@@ -22,6 +22,7 @@ import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { childEnv, findTaktRoot, installedTaktVersion } from "../../lib/host-lib.js";
 import { ATTACH_DIR } from "../attach/host.js";
 import type { SweepCategory, SweepItem, SweepOptions, SweepRun, SweepScan, sweepHostMethods } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -154,7 +155,7 @@ function readTasks(takt: string, warnings: string[]): TaskRecord[] | null {
     }));
   } catch (error) {
     // Unreadable tasks.yaml: nothing tied to tasks can be judged, so none of it is offered.
-    warnings.push(`tasks.yaml を読めませんでした（タスクに関わるものは対象外にしました）: ${error instanceof Error ? error.message : String(error)}`);
+    warnings.push(tr(`tasks.yaml を読めませんでした（タスクに関わるものは対象外にしました）: ${error instanceof Error ? error.message : String(error)}`, `Could not read tasks.yaml (anything tied to tasks was excluded): ${error instanceof Error ? error.message : String(error)}`));
     return null;
   }
 }
@@ -163,7 +164,7 @@ function readTasks(takt: string, warnings: string[]): TaskRecord[] | null {
 async function openPaths(warnings: string[]): Promise<Set<string>> {
   const result = new Set<string>();
   const { stdout } = await run("lsof", ["-n", "-P", "-w", "-Fn"], undefined, 20_000);
-  if (stdout === "") warnings.push("使用中のファイルを調べられませんでした（lsof）。ファイルやフォルダは消さずに残します。");
+  if (stdout === "") warnings.push(tr("使用中のファイルを調べられませんでした（lsof）。ファイルやフォルダは消さずに残します。", "Could not check which files are in use (lsof). Files and folders are kept."));
   for (const line of stdout.split("\n")) {
     if (!line.startsWith("n/")) continue;
     let path = line.slice(1).replace(/ \(.*\)$/, "");
@@ -197,14 +198,14 @@ function configuredWorktreeDir(root: string, configDir: string): string | null {
 /** The guard every deletion passes: inside an owned place, not the checkout, not a worktree, not open. */
 function refusal(path: string, context: Context): string | null {
   const target = real(path);
-  if (!context.owned.some((base) => inside(target, base))) return "TAKT の場所の外にあります";
-  if (inside(target, context.root) && !inside(target, context.takt)) return "チェックアウトの中にあります";
+  if (!context.owned.some((base) => inside(target, base))) return tr("TAKT の場所の外にあります", "Outside TAKT's locations");
+  if (inside(target, context.root) && !inside(target, context.takt)) return tr("チェックアウトの中にあります", "Inside the checkout");
   for (const tree of context.worktrees) {
-    if (target === tree || inside(tree, target)) return "git の worktree です";
-    if (tree !== context.root && inside(target, tree)) return "git の worktree の中にあります";
+    if (target === tree || inside(tree, target)) return tr("git の worktree です", "A git worktree");
+    if (tree !== context.root && inside(target, tree)) return tr("git の worktree の中にあります", "Inside a git worktree");
   }
-  if (context.inUse.size === 0) return "使用中か確かめられませんでした（lsof）";
-  if (context.inUse.has(target)) return "使っているプロセスがあります";
+  if (context.inUse.size === 0) return tr("使用中か確かめられませんでした（lsof）", "Could not check whether it is in use (lsof)");
+  if (context.inUse.has(target)) return tr("使っているプロセスがあります", "A process is using it");
   return null;
 }
 
@@ -296,7 +297,7 @@ function scanRuns(context: Context): Found[] {
     if (!stat(path)?.isDirectory()) continue;
     const touched = Math.max(lastTouched(path), lastTouched(join(path, "logs")));
     if (!oldEnough(context, touched, MARGIN.recent)) continue;
-    found.push({ item: item("runs", slug, { label: slug, where: path, touchedAt: touched, note: "タスク一覧に無い実行の記録", blocked: refusal(path, context) }), paths: [path] });
+    found.push({ item: item("runs", slug, { label: slug, where: path, touchedAt: touched, note: tr("タスク一覧に無い実行の記録", "Run record not in the task list"), blocked: refusal(path, context) }), paths: [path] });
   }
   return found;
 }
@@ -312,7 +313,7 @@ function scanLeftovers(context: Context): Found[] {
     const path = join(tasksDir, name);
     const touched = lastTouched(path);
     if (taskDirs.has(name) || !stat(path)?.isDirectory() || !oldEnough(context, touched, MARGIN.day)) continue;
-    add(`tasks/${name}`, `tasks/${name}`, path, touched, "tasks.yaml に無いタスクの仕様フォルダ");
+    add(`tasks/${name}`, `tasks/${name}`, path, touched, tr("tasks.yaml に無いタスクの仕様フォルダ", "Task spec folder not in tasks.yaml"));
   }
   // Images and videos this plugin saved for instructions (one folder per day).
   const attachments = join(context.takt, ATTACH_DIR);
@@ -320,7 +321,7 @@ function scanLeftovers(context: Context): Found[] {
     const path = join(attachments, day);
     const touched = lastTouched(path);
     if (!/^\d{8}$/.test(day) || !oldEnough(context, touched, MARGIN.day)) continue;
-    add(`${ATTACH_DIR}/${day}`, `${ATTACH_DIR}/${day}`, path, touched, "指示に添付した画像・動画（このプラグインが保存したもの）");
+    add(`${ATTACH_DIR}/${day}`, `${ATTACH_DIR}/${day}`, path, touched, tr("指示に添付した画像・動画（このプラグインが保存したもの）", "Images and videos attached to instructions (saved by this plugin)"));
   }
   // Clone records whose clone is gone.
   const metaDir = join(context.takt, "clone-meta");
@@ -334,7 +335,7 @@ function scanLeftovers(context: Context): Found[] {
     }
     const touched = lastTouched(path);
     if (!clonePath || existsSync(clonePath) || !oldEnough(context, touched, MARGIN.recent)) continue;
-    add(`clone-meta/${name}`, `clone-meta/${name}`, path, touched, "もう無い clone の記録");
+    add(`clone-meta/${name}`, `clone-meta/${name}`, path, touched, tr("もう無い clone の記録", "Record of a clone that no longer exists"));
   }
   // Agent sessions of clones that are gone.
   const prefixes = context.cloneBases.map((base) => resolve(base).replace(/[/\\:]/g, "-") + "-");
@@ -347,7 +348,7 @@ function scanLeftovers(context: Context): Found[] {
     const path = join(sessionsDir, name);
     const touched = lastTouched(path);
     if (existsSync(join(baseDir, encoded.slice(base.length))) || !oldEnough(context, touched, MARGIN.recent)) continue;
-    add(`worktree-sessions/${name}`, `worktree-sessions/${encoded.slice(base.length)}`, path, touched, "もう無い clone のエージェントのセッション");
+    add(`worktree-sessions/${name}`, `worktree-sessions/${encoded.slice(base.length)}`, path, touched, tr("もう無い clone のエージェントのセッション", "Agent session of a clone that no longer exists"));
   }
   return found;
 }
@@ -384,21 +385,21 @@ async function scanClones(context: Context): Promise<Found[]> {
     const retryable = tasks.find((task) => task.status !== "completed");
     const encoded = resolve(path).replace(/[/\\:]/g, "-");
     const sessions = sessionFiles.filter((name) => name === `${encoded}.json`).map((name) => join(sessionsDir, name));
-    let note = tasks.length === 0 ? "どのタスクも使っていない clone" : "完了したタスクの clone";
+    let note = tasks.length === 0 ? tr("どのタスクも使っていない clone", "Clone not used by any task") : tr("完了したタスクの clone", "Clone of a completed task");
     let defaultOn = true;
     if (retryable) {
       defaultOn = false;
-      note = "失敗・中断したタスクの clone です（やり直しで使います）";
+      note = tr("失敗・中断したタスクの clone です（やり直しで使います）", "Clone of a failed or interrupted task (used when retrying)");
     } else {
       const status = await git(path, ["status", "--porcelain"]);
       const head = (await git(path, ["rev-parse", "HEAD"])).stdout.trim();
       const kept = head ? (await git(context.root, ["branch", "-a", "--contains", head])).stdout.trim() !== "" : false;
       if (status.code !== 0 || status.stdout.trim() !== "") {
         defaultOn = false;
-        note = "コミットしていない変更があります";
+        note = tr("コミットしていない変更があります", "Has uncommitted changes");
       } else if (!kept) {
         defaultOn = false;
-        note = "元のリポジトリに無いコミットがあります（push 前かもしれません）";
+        note = tr("元のリポジトリに無いコミットがあります（push 前かもしれません）", "Has commits missing from the original repository (maybe not pushed yet)");
       }
     }
     found.push({
@@ -461,8 +462,8 @@ async function scanBranches(context: Context): Promise<Found[]> {
         touchedAt: touched,
         defaultOn: merged || remote !== "",
         note:
-          (goals.done.has(branch) ? "完了した goal のブランチ・" : "") +
-          (merged ? `${head} に取り込み済み` : remote ? `コミットはリモートにもあります（${remote.split("\n")[0]!.trim()}）` : "どこにも push していないコミットがあります"),
+          (goals.done.has(branch) ? tr("完了した goal のブランチ・", "Branch of a completed goal · ") : "") +
+          (merged ? tr(`${head} に取り込み済み`, `Merged into ${head}`) : remote ? tr(`コミットはリモートにもあります（${remote.split("\n")[0]!.trim()}）`, `Commits are also on the remote (${remote.split("\n")[0]!.trim()})`) : tr("どこにも push していないコミットがあります", "Has commits that were never pushed")),
       }),
       paths: [],
       branch,
@@ -507,14 +508,14 @@ function scanTemp(context: Context): Found[] {
     }
     const paths = [...groups.mkdtemp, ...groups.socket];
     if (paths.length === 0) continue;
-    const parts = [groups.mkdtemp.length > 0 ? `TAKT のコードが作る一時フォルダ ${groups.mkdtemp.length} 件` : "", groups.socket.length > 0 ? `TAKT デーモンの空のソケット置き場 ${groups.socket.length} 件` : ""].filter(Boolean);
+    const parts = [groups.mkdtemp.length > 0 ? tr(`TAKT のコードが作る一時フォルダ ${groups.mkdtemp.length} 件`, `${groups.mkdtemp.length} temp ${groups.mkdtemp.length === 1 ? "folder" : "folders"} made by TAKT code`) : "", groups.socket.length > 0 ? tr(`TAKT デーモンの空のソケット置き場 ${groups.socket.length} 件`, `${groups.socket.length} empty TAKT daemon socket ${groups.socket.length === 1 ? "folder" : "folders"}`) : ""].filter(Boolean);
     found.push({
       item: item("temp", location, {
         label: location,
         where: location,
         count: paths.length,
         touchedAt: newest || null,
-        note: `${parts.join("・")}${kept > 0 ? `（使用中・新しいもの ${kept} 件は残します）` : ""}`,
+        note: `${parts.join(tr("・", ", "))}${kept > 0 ? tr(`（使用中・新しいもの ${kept} 件は残します）`, ` (${kept} in use or recent kept)`) : ""}`,
       }),
       paths,
     });
@@ -563,10 +564,10 @@ async function scanSdk(context: Context): Promise<Found[]> {
           touchedAt: touched,
           defaultOn: !stale,
           note: name.startsWith(".sdk-stage-")
-            ? "入れ替えの途中で残った作業フォルダ"
+            ? tr("入れ替えの途中で残った作業フォルダ", "Work folder left over from a swap")
             : stale
-              ? "今の世代より前から動いている TAKT があります（その TAKT を止めてからなら安全です）"
-              : `使われていない古い世代（今は ${basename(current)}）`,
+              ? tr("今の世代より前から動いている TAKT があります（その TAKT を止めてからなら安全です）", "A TAKT older than the current generation is running (safe to delete after stopping it)")
+              : tr(`使われていない古い世代（今は ${basename(current)}）`, `Unused old generation (current is ${basename(current)})`),
           blocked: refusal(path, context),
         }),
         paths: [path],
@@ -586,8 +587,8 @@ function scanCache(context: Context): Found[] {
         label: ".runtime/npm",
         where: path,
         defaultOn: false,
-        note: "TAKT の実行環境が使う npm のキャッシュです。消しても次の実行で取り直します（その分遅くなります）",
-        blocked: running ? "実行中のタスクがあるあいだは消せません" : refusal(path, context),
+        note: tr("TAKT の実行環境が使う npm のキャッシュです。消しても次の実行で取り直します（その分遅くなります）", "npm cache used by TAKT's runtime. It is re-fetched on the next run if deleted (making that run slower)"),
+        blocked: running ? tr("実行中のタスクがあるあいだは消せません", "Cannot be deleted while a task is running") : refusal(path, context),
       }),
       paths: [path],
     },
@@ -661,7 +662,7 @@ export function sweepHostHandlers(): HostHandlersFor<typeof sweepHostMethods> {
       for (const id of new Set(ids)) {
         const entry = byId.get(id);
         if (!entry) {
-          result.skipped.push({ id, reason: "もう見つかりません（使い始めたか、すでに消えています）" });
+          result.skipped.push({ id, reason: tr("もう見つかりません（使い始めたか、すでに消えています）", "Not found anymore (it is now in use, or already gone)") });
           continue;
         }
         if (entry.item.blocked) {
@@ -671,7 +672,7 @@ export function sweepHostHandlers(): HostHandlersFor<typeof sweepHostMethods> {
         try {
           if (entry.branch) {
             const deleted = await git(context.root, ["branch", "-D", entry.branch]);
-            if (deleted.code !== 0) throw new Error(`git branch -D ${entry.branch} が失敗しました`);
+            if (deleted.code !== 0) throw new Error(tr(`git branch -D ${entry.branch} が失敗しました`, `git branch -D ${entry.branch} failed`));
           }
           const failures: string[] = [];
           for (const path of entry.paths) {
@@ -682,7 +683,7 @@ export function sweepHostHandlers(): HostHandlersFor<typeof sweepHostMethods> {
             }
             await rm(path, { recursive: true, force: true, maxRetries: 2 }).catch((error: unknown) => failures.push(`${path}: ${error instanceof Error ? error.message : String(error)}`));
           }
-          if (failures.length > 0) throw new Error(failures.slice(0, 5).join("\n") + (failures.length > 5 ? `\n…ほか ${failures.length - 5} 件` : ""));
+          if (failures.length > 0) throw new Error(failures.slice(0, 5).join("\n") + (failures.length > 5 ? tr(`\n…ほか ${failures.length - 5} 件`, `\n…and ${failures.length - 5} more`) : ""));
           result.removed.push(id);
         } catch (error) {
           result.errors.push({ id, error: error instanceof Error ? error.message : String(error) });

@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { errorText } from "../../lib/ui";
+import { tr } from "../../lib/i18n";
 import type { Rpc } from "../../lib/ui";
 import type { RuntimeFile, RuntimeOp, RuntimeScope, TargetSuggestions } from "./contract";
 
@@ -17,10 +18,10 @@ type Form = "profile" | "pool" | "ladder";
 type Plain = Record<string, unknown>;
 
 const KINDS: Array<{ kind: Kind; title: string; hint: string; suggestKey: "personas" | "tags" | "steps" | "internalAgents" }> = [
-  { kind: "personas", title: "ペルソナ", hint: "workflow のステップが使うペルソナ（coder など）ごとに割り当てます。", suggestKey: "personas" },
-  { kind: "tags", title: "タグ", hint: "ステップのタグ（review、plan など）ごとに割り当てます。", suggestKey: "tags" },
-  { kind: "steps", title: "ステップ", hint: "<workflow 名>/<ステップ名> で特定のステップを指定します。最も優先されます。", suggestKey: "steps" },
-  { kind: "internal_agents", title: "内部エージェント", hint: "selector や assistant など、workflow の外で動く TAKT 内部のエージェントです。プールは使えません。", suggestKey: "internalAgents" },
+  { kind: "personas", get title() { return tr("ペルソナ", "Personas"); }, get hint() { return tr("workflow のステップが使うペルソナ（coder など）ごとに割り当てます。", "Assign per persona (coder, etc.) used by workflow steps."); }, suggestKey: "personas" },
+  { kind: "tags", get title() { return tr("タグ", "Tags"); }, get hint() { return tr("ステップのタグ（review、plan など）ごとに割り当てます。", "Assign per step tag (review, plan, etc.)."); }, suggestKey: "tags" },
+  { kind: "steps", get title() { return tr("ステップ", "Steps"); }, get hint() { return tr("<workflow 名>/<ステップ名> で特定のステップを指定します。最も優先されます。", "Target a specific step as <workflow name>/<step name>. Takes the highest priority."); }, suggestKey: "steps" },
+  { kind: "internal_agents", get title() { return tr("内部エージェント", "Internal agents"); }, get hint() { return tr("selector や assistant など、workflow の外で動く TAKT 内部のエージェントです。プールは使えません。", "TAKT-internal agents that run outside workflows, such as selector and assistant. Pools are not available."); }, suggestKey: "internalAgents" },
 ];
 
 function asRecord(value: unknown): Plain {
@@ -39,7 +40,7 @@ function Pick({ value, onChange, options, label, empty }: { value: string; onCha
   const list = value !== "" && !options.includes(value) ? [value, ...options] : options;
   return (
     <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={selectClass}>
-      <option value="">{empty ?? "選んでください"}</option>
+      <option value="">{empty ?? tr("選んでください", "Choose…")}</option>
       {list.map((name) => (
         <option key={name} value={name}>
           {name}
@@ -70,7 +71,7 @@ function DeleteButton({ onConfirm, label }: { onConfirm: () => void; label: stri
       }}
     >
       <Icon name="Trash2" className="size-3.5" />
-      {armed ? "本当に削除" : "削除"}
+      {armed ? tr("本当に削除", "Really delete") : tr("削除", "Delete")}
     </Button>
   );
 }
@@ -93,22 +94,22 @@ function LadderEditor({ value, onChange, profiles }: { value: string[]; onChange
           <li key={`${name}-${index}`} className="flex items-center gap-0.5 rounded border border-border bg-background px-1.5 py-0.5 text-xs">
             <span className="text-muted-foreground">{index + 1}.</span>
             {name}
-            <button type="button" aria-label={`${name} を前へ`} className="px-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={index === 0} onClick={() => move(index, -1)}>
+            <button type="button" aria-label={tr(`${name} を前へ`, `Move ${name} earlier`)} className="px-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={index === 0} onClick={() => move(index, -1)}>
               ←
             </button>
-            <button type="button" aria-label={`${name} を後ろへ`} className="px-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={index === value.length - 1} onClick={() => move(index, 1)}>
+            <button type="button" aria-label={tr(`${name} を後ろへ`, `Move ${name} later`)} className="px-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={index === value.length - 1} onClick={() => move(index, 1)}>
               →
             </button>
-            <button type="button" aria-label={`${name} を外す`} className="px-0.5 text-muted-foreground hover:text-destructive" onClick={() => onChange(value.filter((_, at) => at !== index))}>
+            <button type="button" aria-label={tr(`${name} を外す`, `Remove ${name}`)} className="px-0.5 text-muted-foreground hover:text-destructive" onClick={() => onChange(value.filter((_, at) => at !== index))}>
               ×
             </button>
           </li>
         ))}
         <li>
-          <Pick value="" onChange={(name) => name && onChange([...value, name])} options={profiles} label="ladder に追加するプロファイル" empty="＋ 追加" />
+          <Pick value="" onChange={(name) => name && onChange([...value, name])} options={profiles} label={tr("ladder に追加するプロファイル", "Profile to add to the ladder")} empty={tr("＋ 追加", "+ Add")} />
         </li>
       </ol>
-      <span className="text-[11px] text-muted-foreground">先頭から順に使い、ステップが上位のモデルを求めると次に進みます。</span>
+      <span className="text-[11px] text-muted-foreground">{tr("先頭から順に使い、ステップが上位のモデルを求めると次に進みます。", "Used in order from the top; moves to the next one when a step asks for a higher-tier model.")}</span>
     </div>
   );
 }
@@ -175,7 +176,7 @@ function TargetRow({
     <li className="flex flex-wrap items-center gap-2 px-3 py-2">
       {isNew ? (
         <>
-          <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} list={listId} placeholder="名前" aria-label="名前" className="h-8 w-56" />
+          <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} list={listId} placeholder={tr("名前", "Name")} aria-label={tr("名前", "Name")} className="h-8 w-56" />
           <datalist id={listId}>
             {suggestions
               .filter((candidate) => !existing.includes(candidate))
@@ -188,27 +189,27 @@ function TargetRow({
         <span className="w-56 max-w-full break-all text-sm font-medium">{name}</span>
       )}
       <Icon name="ChevronRight" className="size-3.5 text-muted-foreground" />
-      <select aria-label="割り当て方法" value={form} onChange={(event) => setForm(event.target.value as Form)} className={selectClass}>
-        <option value="profile">プロファイル</option>
-        {poolAllowed ? <option value="pool">プール（自動選択）</option> : null}
-        <option value="ladder">ladder（段階）</option>
+      <select aria-label={tr("割り当て方法", "Assignment type")} value={form} onChange={(event) => setForm(event.target.value as Form)} className={selectClass}>
+        <option value="profile">{tr("プロファイル", "Profile")}</option>
+        {poolAllowed ? <option value="pool">{tr("プール（自動選択）", "Pool (auto-select)")}</option> : null}
+        <option value="ladder">{tr("ladder（段階）", "ladder (tiered)")}</option>
       </select>
-      {form === "profile" ? <Pick value={profile} onChange={setProfile} options={names.profiles} label="プロファイル" /> : null}
-      {form === "pool" ? <Pick value={pool} onChange={setPool} options={names.pools} label="プール" empty={names.pools.length === 0 ? "プールがありません" : undefined} /> : null}
+      {form === "profile" ? <Pick value={profile} onChange={setProfile} options={names.profiles} label={tr("プロファイル", "Profile")} /> : null}
+      {form === "pool" ? <Pick value={pool} onChange={setPool} options={names.pools} label={tr("プール", "Pool")} empty={names.pools.length === 0 ? tr("プールがありません", "No pools") : undefined} /> : null}
       {form === "ladder" ? <LadderEditor value={ladder} onChange={setLadder} profiles={names.profiles} /> : null}
       <div className="ml-auto flex items-center gap-1">
         <Button size="sm" disabled={!valid || !dirty || busy} onClick={() => void save()}>
-          保存
+          {tr("保存", "Save")}
         </Button>
         {isNew ? (
           <Button size="sm" variant="ghost" onClick={onCancel}>
-            やめる
+            {tr("やめる", "Cancel")}
           </Button>
         ) : (
-          <DeleteButton label={`${name} の割り当てを削除`} onConfirm={() => void onApply([{ op: "deleteTarget", kind, name }])} />
+          <DeleteButton label={tr(`${name} の割り当てを削除`, `Delete assignment for ${name}`)} onConfirm={() => void onApply([{ op: "deleteTarget", kind, name }])} />
         )}
       </div>
-      {clash ? <p className="basis-full text-xs text-destructive">同じ名前がすでにあります。</p> : null}
+      {clash ? <p className="basis-full text-xs text-destructive">{tr("同じ名前がすでにあります。", "That name already exists.")}</p> : null}
     </li>
   );
 }
@@ -281,15 +282,15 @@ function PoolCard({
     <li className="px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         {isNew ? (
-          <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder="プール名" aria-label="プール名" className="h-8 w-56" />
+          <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder={tr("プール名", "Pool name")} aria-label={tr("プール名", "Pool name")} className="h-8 w-56" />
         ) : (
           <button type="button" className="flex items-center gap-1 text-sm font-medium" onClick={() => setOpen(!open)} aria-expanded={open}>
             <Icon name={open ? "ChevronDown" : "ChevronRight"} className="size-3.5" />
             {name}
           </button>
         )}
-        <span className="text-xs text-muted-foreground">候補 {draft.candidates.length} 件</span>
-        {!isNew ? <DeleteButton label={`プール ${name} を削除`} onConfirm={() => void onApply([{ op: "deletePool", name }])} /> : null}
+        <span className="text-xs text-muted-foreground">{tr(`候補 ${draft.candidates.length} 件`, `${draft.candidates.length} ${draft.candidates.length === 1 ? "candidate" : "candidates"}`)}</span>
+        {!isNew ? <DeleteButton label={tr(`プール ${name} を削除`, `Delete pool ${name}`)} onConfirm={() => void onApply([{ op: "deletePool", name }])} /> : null}
       </div>
       {open ? (
         <div className="mt-2 space-y-2">
@@ -297,14 +298,14 @@ function PoolCard({
             {draft.candidates.map((candidate, index) => (
               <li key={index} className="flex flex-wrap items-center gap-2">
                 <span className="w-5 text-xs text-muted-foreground">{index + 1}.</span>
-                <Pick value={candidate.profile} onChange={(value) => setCandidate(index, { profile: value })} options={profiles} label="候補のプロファイル" />
+                <Pick value={candidate.profile} onChange={(value) => setCandidate(index, { profile: value })} options={profiles} label={tr("候補のプロファイル", "Candidate profile")} />
                 <select aria-label="tier" value={candidate.tier} onChange={(event) => setCandidate(index, { tier: event.target.value })} className={selectClass}>
-                  <option value="">tier なし</option>
+                  <option value="">{tr("tier なし", "No tier")}</option>
                   <option value="low">low</option>
                   <option value="medium">medium</option>
                   <option value="high">high</option>
                 </select>
-                <button type="button" aria-label="候補を外す" className="text-muted-foreground hover:text-destructive" onClick={() => setDraft((current) => ({ ...current, candidates: current.candidates.filter((_, at) => at !== index) }))}>
+                <button type="button" aria-label={tr("候補を外す", "Remove candidate")} className="text-muted-foreground hover:text-destructive" onClick={() => setDraft((current) => ({ ...current, candidates: current.candidates.filter((_, at) => at !== index) }))}>
                   ×
                 </button>
               </li>
@@ -312,20 +313,20 @@ function PoolCard({
           </ul>
           <Button size="sm" variant="outline" onClick={() => setDraft((current) => ({ ...current, candidates: [...current.candidates, { profile: "", tier: "" }] }))}>
             <Icon name="Plus" className="size-3.5" />
-            候補を追加
+            {tr("候補を追加", "Add candidate")}
           </Button>
           <label className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted-foreground">選択できなかった場合（fallback）</span>
-            <Pick value={draft.fallback} onChange={(value) => setDraft((current) => ({ ...current, fallback: value }))} options={profiles} label="fallback" empty="なし" />
+            <span className="text-muted-foreground">{tr("選択できなかった場合（fallback）", "If none can be selected (fallback)")}</span>
+            <Pick value={draft.fallback} onChange={(value) => setDraft((current) => ({ ...current, fallback: value }))} options={profiles} label="fallback" empty={tr("なし", "None")} />
           </label>
-          {clash ? <p className="text-xs text-destructive">同じ名前のプールがあります。</p> : null}
+          {clash ? <p className="text-xs text-destructive">{tr("同じ名前のプールがあります。", "A pool with that name already exists.")}</p> : null}
           <div className="flex gap-2">
             <Button size="sm" disabled={!valid || !dirty || busy} onClick={() => void save()}>
-              保存
+              {tr("保存", "Save")}
             </Button>
             {isNew ? (
               <Button size="sm" variant="ghost" onClick={onCancel}>
-                やめる
+                {tr("やめる", "Cancel")}
               </Button>
             ) : null}
           </div>
@@ -392,15 +393,15 @@ export function TargetsPanel({
     <div className="space-y-5">
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {names.profiles.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">先に「プロファイル」を作成してください。割り当てでは、作成済みのプロファイルを選びます。</p>
+        <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">{tr("先に「プロファイル」を作成してください。割り当てでは、作成済みのプロファイルを選びます。", "Create a profile first. Assignments pick from the profiles you have created.")}</p>
       ) : null}
       {!hasDefaults && names.profiles.length > 0 ? (
         <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-          このファイルには既定（provider.defaults）がありません。割り当てを有効にするには、上の「プロファイル」で既定のプロファイルを選んでください。
+          {tr("このファイルには既定（provider.defaults）がありません。割り当てを有効にするには、上の「プロファイル」で既定のプロファイルを選んでください。", "This file has no defaults (provider.defaults). To enable assignments, choose a default profile under Profiles above.")}
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        優先順位: 既定 &lt; ペルソナ &lt; タグ &lt; ステップ。同じ優先度で異なるプロバイダが重なると、TAKT はどちらも選ばずに停止します。
+        {tr("優先順位: 既定 < ペルソナ < タグ < ステップ。同じ優先度で異なるプロバイダが重なると、TAKT はどちらも選ばずに停止します。", "Priority: default < persona < tag < step. If different providers collide at the same priority, TAKT stops without choosing either.")}
       </p>
 
       {KINDS.map(({ kind, title, hint, suggestKey }) => {
@@ -414,7 +415,7 @@ export function TargetsPanel({
               </h2>
               <Button size="sm" variant={adding === kind ? "secondary" : "outline"} disabled={names.profiles.length === 0} onClick={() => setAdding(adding === kind ? null : kind)}>
                 <Icon name="Plus" className="size-3.5" />
-                追加
+                {tr("追加", "Add")}
               </Button>
             </div>
             <p className="mb-2 text-[11px] text-muted-foreground">{hint}</p>
@@ -429,50 +430,50 @@ export function TargetsPanel({
               {entries.map(([name, assignment]) => (
                 <TargetRow key={`${kind}/${name}/${JSON.stringify(assignment)}`} kind={kind} name={name} assignment={asRecord(assignment)} isNew={false} suggestions={suggestions} names={names} existing={entries.map(([entry]) => entry)} onApply={onApply} />
               ))}
-              {entries.length === 0 && adding !== kind ? <li className={cn("px-3 py-3 text-center text-xs text-muted-foreground")}>割り当てはありません（既定のプロファイルが使われます）。</li> : null}
+              {entries.length === 0 && adding !== kind ? <li className={cn("px-3 py-3 text-center text-xs text-muted-foreground")}>{tr("割り当てはありません（既定のプロファイルが使われます）。", "No assignments (the default profile is used).")}</li> : null}
             </ul>
           </section>
         );
       })}
       {suggest?.error ? <p className="text-[11px] text-muted-foreground">{suggest.error}</p> : null}
-      {suggest ? <p className="text-[11px] text-muted-foreground">候補は、インストール済みの workflow（同梱とこのプロジェクト）に出てくる名前から作っています。</p> : null}
+      {suggest ? <p className="text-[11px] text-muted-foreground">{tr("候補は、インストール済みの workflow（同梱とこのプロジェクト）に出てくる名前から作っています。", "Suggestions come from names found in installed workflows (bundled and this project).")}</p> : null}
 
       <section>
         <h2 className="mb-1 text-sm font-semibold">
-          自動選択 <span className="font-normal text-muted-foreground">（auto_routing）</span>
+          {tr("自動選択", "Auto-routing")} <span className="font-normal text-muted-foreground">(auto_routing)</span>
         </h2>
-        <p className="mb-2 text-[11px] text-muted-foreground">プールの候補から、タスクに合うプロファイルを選ぶ仕組みです。割り当てで「プール」を選ぶと使われます。</p>
+        <p className="mb-2 text-[11px] text-muted-foreground">{tr("プールの候補から、タスクに合うプロファイルを選ぶ仕組みです。割り当てで「プール」を選ぶと使われます。", "Picks the profile that fits a task from a pool's candidates. Used when you choose \"Pool\" in an assignment.")}</p>
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm">
           <label className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">方針（strategy）</span>
+            <span className="text-xs text-muted-foreground">{tr("方針（strategy）", "Strategy (strategy)")}</span>
             <select
               aria-label="strategy"
               value={typeof routing.strategy === "string" ? routing.strategy : ""}
               onChange={(event) => void onApply([{ op: "setAutoRouting", strategy: event.target.value === "" ? null : (event.target.value as "cost" | "balanced" | "performance") }])}
               className={selectClass}
             >
-              <option value="">未設定</option>
-              <option value="cost">cost（コスト重視）</option>
+              <option value="">{tr("未設定", "Not set")}</option>
+              <option value="cost">{tr("cost（コスト重視）", "cost (prioritize cost)")}</option>
               <option value="balanced">balanced</option>
-              <option value="performance">performance（性能重視）</option>
+              <option value="performance">{tr("performance（性能重視）", "performance (prioritize quality)")}</option>
             </select>
           </label>
           <label className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">選択に使うプロファイル（router_profile）</span>
+            <span className="text-xs text-muted-foreground">{tr("選択に使うプロファイル（router_profile）", "Profile used for routing (router_profile)")}</span>
             <Pick
               value={typeof routing.router_profile === "string" ? routing.router_profile : ""}
               onChange={(value) => void onApply([{ op: "setAutoRouting", routerProfile: value === "" ? null : value }])}
               options={names.profiles}
               label="router_profile"
-              empty="未設定"
+              empty={tr("未設定", "Not set")}
             />
           </label>
         </div>
         <div className="mb-1 flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-muted-foreground">プール</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">{tr("プール", "Pools")}</h3>
           <Button size="sm" variant={adding === "pool" ? "secondary" : "outline"} disabled={names.profiles.length === 0} onClick={() => setAdding(adding === "pool" ? null : "pool")}>
             <Icon name="Plus" className="size-3.5" />
-            プールを追加
+            {tr("プールを追加", "Add pool")}
           </Button>
         </div>
         <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
@@ -486,15 +487,15 @@ export function TargetsPanel({
           {Object.entries(pools).map(([name, pool]) => (
             <PoolCard key={`${name}/${JSON.stringify(pool)}`} name={name} pool={asRecord(pool)} isNew={false} profiles={names.profiles} existing={Object.keys(pools)} onApply={onApply} />
           ))}
-          {Object.keys(pools).length === 0 && adding !== "pool" ? <li className="px-3 py-3 text-center text-xs text-muted-foreground">プールはありません。</li> : null}
+          {Object.keys(pools).length === 0 && adding !== "pool" ? <li className="px-3 py-3 text-center text-xs text-muted-foreground">{tr("プールはありません。", "No pools.")}</li> : null}
         </ul>
       </section>
 
       {Object.keys(asRecord(provider.assignments)).length > 0 ? (
         <section>
-          <h2 className="mb-1 text-sm font-semibold">名前付きの割り当てセット（assignments）</h2>
+          <h2 className="mb-1 text-sm font-semibold">{tr("名前付きの割り当てセット（assignments）", "Named assignment sets (assignments)")}</h2>
           <p className="mb-1 text-[11px] text-muted-foreground">
-            {Object.keys(asRecord(provider.assignments)).join(", ")} — 数が少なく形も複雑なため、下の「runtime.yaml」の YAML で編集します。
+            {Object.keys(asRecord(provider.assignments)).join(", ")} — {tr("数が少なく形も複雑なため、下の「runtime.yaml」の YAML で編集します。", "These are few and complex, so edit them in the runtime.yaml YAML below.")}
           </p>
         </section>
       ) : null}

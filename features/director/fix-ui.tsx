@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { errorText, type Rpc } from "../../lib/ui";
+import { tr } from "../../lib/i18n";
 
 export function FixWithAI({
   rpc,
@@ -52,7 +53,7 @@ export function FixWithAI({
     }
   };
   return (
-    <span className={cn("ml-auto inline-flex shrink-0 items-center gap-1.5", className)} title={`${agent ? `${agent} で` : "runtime.yaml の既定のエージェントで"}直すスレッドを開きます`}>
+    <span className={cn("ml-auto inline-flex shrink-0 items-center gap-1.5", className)} title={agent ? tr(`${agent} で直すスレッドを開きます`, `Opens a thread to fix this with ${agent}`) : tr("runtime.yaml の既定のエージェントで直すスレッドを開きます", "Opens a thread to fix this with the default agent from runtime.yaml")}>
       {error ? <span className="max-w-64 truncate text-[11px] text-destructive" title={error}>{error}</span> : null}
       <Button
         size="sm"
@@ -64,7 +65,7 @@ export function FixWithAI({
         onClick={() => void run()}
       >
         <Icon name={busy ? "Spinner" : "Bot"} className={cn("size-3", busy && "animate-spin")} />
-        AIで直す
+        {tr("AIで直す", "Fix with AI")}
       </Button>
     </span>
   );

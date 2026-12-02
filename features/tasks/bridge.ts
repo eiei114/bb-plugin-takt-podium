@@ -10,6 +10,7 @@
 // BRIDGE_SOURCE is plain JavaScript in a template string: keep backticks and
 // dollar-brace out of it.
 import { runCommand, findTaktRoot, type HostContext } from "../../lib/host-lib.js";
+import { lang, tr } from "../../lib/lang.js";
 
 export const RESULT_MARK = "@@BB_RESULT@@ ";
 
@@ -21,6 +22,7 @@ import { pathToFileURL } from "node:url";
 
 const MARK = "@@BB_RESULT@@ ";
 const input = JSON.parse(process.env.BB_TAKT_INPUT || "{}");
+const tr = (ja, en) => (input.uiLang === "ja" ? ja : en);
 const root = process.env.BB_TAKT_ROOT;
 const cwd = input.cwd;
 const load = (p) => import(pathToFileURL(path.join(root, "dist", p)).href);
@@ -39,7 +41,7 @@ async function run() {
 
   function find() {
     const found = runner.listAllTaskItems().find((item) => item.name === input.name && (!input.kind || item.kind === input.kind));
-    if (!found) throw new Error("タスクが見つかりません: " + input.name);
+    if (!found) throw new Error(tr("タスクが見つかりません: ", "Task not found: ") + input.name);
     return found;
   }
   function git(dir, args) {
@@ -66,11 +68,11 @@ async function run() {
     if (!item.taskDir) return null;
     const dir = path.resolve(cwd, item.taskDir);
     const allowed = path.resolve(cwd, ".takt", "tasks") + path.sep;
-    if (!dir.startsWith(allowed)) throw new Error("task_dir が .takt/tasks の外を指しています");
+    if (!dir.startsWith(allowed)) throw new Error(tr("task_dir が .takt/tasks の外を指しています", "task_dir points outside .takt/tasks"));
     return dir;
   }
   function diffTarget(item) {
-    if (!item.branch) throw new Error("このタスクにはブランチがありません");
+    if (!item.branch) throw new Error(tr("このタスクにはブランチがありません", "This task has no branch"));
     const base = (item.data && item.data.base_branch) || infra.detectDefaultBranch(cwd);
     const worktreeOk = item.worktreePath && fs.existsSync(item.worktreePath);
     if (infra.localBranchExists(cwd, item.branch) && refExists(cwd, base)) {
@@ -82,10 +84,10 @@ async function run() {
         const sha = git(cwd, ["rev-parse", base]).trim();
         if (refExists(item.worktreePath, sha)) baseRef = sha;
       }
-      if (!baseRef) throw new Error("作業ツリーから " + base + " を参照できません。takt list の差分を使ってください。");
+      if (!baseRef) throw new Error(tr("作業ツリーから ", "Cannot reference ") + base + tr(" を参照できません。takt list の差分を使ってください。", " from the worktree. Use the diff from takt list."));
       return { dir: item.worktreePath, head: "HEAD", baseRef: baseRef, base: base, source: "worktree", worktreeOk: true };
     }
-    throw new Error("ブランチも作業ツリーも見つかりません");
+    throw new Error(tr("ブランチも作業ツリーも見つかりません", "Neither the branch nor the worktree was found"));
   }
   function parseNumstat(text) {
     const map = new Map();
@@ -101,12 +103,12 @@ async function run() {
     const summaryModule = await load("features/tasks/list/taskWorktreeSummary.js");
     const reportModule = await load("features/tasks/list/runReportSummary.js");
     const interactive = await load("features/interactive/index.js");
-    if (!["completed", "failed", "pr_failed"].includes(item.kind)) return { supported: false, reason: "PR は、完了・失敗・PR 失敗のタスクで作成できます" };
-    if (!item.branch) return { supported: false, reason: "ブランチがありません" };
-    if (!item.worktreePath || !fs.existsSync(item.worktreePath)) return { supported: false, reason: "作業ツリーがありません" };
-    if (item.data && item.data.merge_task === true) return { supported: false, reason: "PR マージ用のタスクです。takt list の Create PR から操作してください" };
+    if (!["completed", "failed", "pr_failed"].includes(item.kind)) return { supported: false, reason: tr("PR は、完了・失敗・PR 失敗のタスクで作成できます", "A PR can be created for completed, failed, or PR-failed tasks") };
+    if (!item.branch) return { supported: false, reason: tr("ブランチがありません", "No branch") };
+    if (!item.worktreePath || !fs.existsSync(item.worktreePath)) return { supported: false, reason: tr("作業ツリーがありません", "No worktree") };
+    if (item.data && item.data.merge_task === true) return { supported: false, reason: tr("PR マージ用のタスクです。takt list の Create PR から操作してください", "This is a PR merge task. Use Create PR in takt list") };
     const current = infra.getCurrentBranch(item.worktreePath);
-    if (current !== item.branch) return { supported: false, reason: "作業ツリーのブランチ (" + current + ") がタスクのブランチ (" + item.branch + ") と一致しません" };
+    if (current !== item.branch) return { supported: false, reason: tr("作業ツリーのブランチ (", "The worktree branch (") + current + tr(") がタスクのブランチ (", ") does not match the task branch (") + item.branch + tr(") と一致しません", ")") };
     const base = (item.data && item.data.base_branch) || infra.detectDefaultBranch(cwd);
     const summary = summaryModule.collectTaskWorktreeSummary(item.worktreePath, base, item.branch);
     let reportSummary = null;
@@ -126,15 +128,15 @@ async function run() {
   switch (input.op) {
     case "stop": {
       const item = find();
-      if (item.kind !== "running") return fail("実行中のタスクではありません");
-      if (infra.isStaleRunningTask(item.ownerPid, item.ownerStartTime)) return fail("実行していたプロセスはすでに終了しています。「失敗にする」を使ってください");
-      if (!item.executionId) return fail("実行 ID がありません（古い形式です）。「失敗にする」を使ってください");
+      if (item.kind !== "running") return fail(tr("実行中のタスクではありません", "This task is not running"));
+      if (infra.isStaleRunningTask(item.ownerPid, item.ownerStartTime)) return fail(tr("実行していたプロセスはすでに終了しています。「失敗にする」を使ってください", "The process that was running has already exited. Use \"Mark as failed\""));
+      if (!item.executionId) return fail(tr("実行 ID がありません（古い形式です）。「失敗にする」を使ってください", "There is no execution ID (old format). Use \"Mark as failed\""));
       runner.requestTaskStop(item.goalId, item.name, item.executionId);
-      return ok("停止を要求しました。ワーカーが自ら停止し、最終状態を決めます");
+      return ok(tr("停止を要求しました。ワーカーが自ら停止し、最終状態を決めます", "Stop requested. The worker will stop itself and decide the final state"));
     }
     case "force_fail": {
       const item = find();
-      if (item.kind !== "running") return fail("実行中のタスクではありません");
+      if (item.kind !== "running") return fail(tr("実行中のタスクではありません", "This task is not running"));
       const storage = await load("features/tasks/list/taskRunForceFailStorage.js");
       const warnings = [];
       const handle = storage.createTaskRunForceFailStorage({ task: item, projectDir: cwd, onWarning: (m) => warnings.push(String(m)) });
@@ -142,26 +144,26 @@ async function run() {
       const failer = new infra.TaskRunner(cwd, { onWarning: (m) => warnings.push(String(m)) });
       failer.forceFailRunningTask(item.name, { step: handle ? handle.currentStep : undefined, error: FORCE_FAIL_MESSAGE });
       const issues = finalization && finalization.issues ? finalization.issues : [];
-      for (const issue of issues) warnings.push("後処理に失敗しました: " + (issue && issue.message ? issue.message : String(issue)));
-      return ok("失敗にしました（ワーカーは止めていません）", { output: warnings.join("\n") });
+      for (const issue of issues) warnings.push(tr("後処理に失敗しました: ", "Cleanup failed: ") + (issue && issue.message ? issue.message : String(issue)));
+      return ok(tr("失敗にしました（ワーカーは止めていません）", "Marked as failed (the worker was not stopped)"), { output: warnings.join("\n") });
     }
     case "requeue_exceeded": {
       const item = find();
-      if (item.kind !== "exceeded") return fail("上限に到達したタスクではありません");
+      if (item.kind !== "exceeded") return fail(tr("上限に到達したタスクではありません", "This task has not reached its limit"));
       const preflight = await load("features/tasks/execute/providerPreflight.js");
       await preflight.checkQueuedTaskProviders(cwd, item, {}, undefined);
       runner.requeueExceededTask(item.name);
-      return ok("待機に戻しました。止まった位置から再開します");
+      return ok(tr("待機に戻しました。止まった位置から再開します", "Returned to pending. It will resume from where it stopped"));
     }
     case "delete": {
       const item = find();
       const del = await load("features/tasks/list/taskDeleteActions.js");
       const done = del.deleteTaskResources(item);
-      return done ? ok("削除しました") : fail("ブランチの後片付けに失敗したため、削除していません");
+      return done ? ok(tr("削除しました", "Deleted")) : fail(tr("ブランチの後片付けに失敗したため、削除していません", "Not deleted because branch cleanup failed"));
     }
     case "requeue_options": {
       const item = find();
-      if (item.kind !== "failed") throw new Error("選べるのは失敗したタスクだけです");
+      if (item.kind !== "failed") throw new Error(tr("選べるのは失敗したタスクだけです", "Only failed tasks can be selected"));
       const prep = await load("features/tasks/taskRetryPreparation.js");
       const preparation = prep.prepareFailedTaskRetry(item, cwd);
       const workflow = input.workflow || preparation.previousWorkflow || "default";
@@ -178,14 +180,14 @@ async function run() {
     }
     case "requeue": {
       const item = find();
-      if (item.kind !== "failed") return fail("失敗したタスクだけ再投入できます");
+      if (item.kind !== "failed") return fail(tr("失敗したタスクだけ再投入できます", "Only failed tasks can be requeued"));
       const prep = await load("features/tasks/taskRetryPreparation.js");
       const persistence = await load("features/tasks/taskRetryPersistence.js");
       const preparation = prep.prepareFailedTaskRetry(item, cwd);
       const workflow = input.workflow || preparation.previousWorkflow || "default";
       const context = prep.buildFailedTaskRetryStartContext(preparation, cwd, workflow, true);
       const chosen = context.startOptions.options.find((o) => o.id === input.startOptionId);
-      if (!chosen || !chosen.selectable) return fail("選んだ開始位置は使えません");
+      if (!chosen || !chosen.selectable) return fail(tr("選んだ開始位置は使えません", "The chosen start position is not available"));
       const start = prep.resolveFailedTaskRetryStart(context, input.startOptionId);
       let note = persistence.appendRetryNote(item.data && item.data.retry_note, infra.buildAutoRequeueNote(Object.assign({}, preparation.failure, { step: preparation.failedStep })));
       if (input.note && input.note.trim()) note = persistence.appendRetryNote(note, input.note.trim());
@@ -203,12 +205,12 @@ async function run() {
         restartPoint: start.restartPoint,
         sourceResumePoint: start.sourceResumePoint,
       });
-      return ok("待機に戻しました（" + start.label + "）");
+      return ok(tr("待機に戻しました（", "Returned to pending (") + start.label + "）");
     }
     case "instruct": {
       const item = find();
-      if (!["completed", "pr_failed"].includes(item.kind)) return fail("追加指示を出せるのは、完了または PR 失敗のタスクです");
-      if (!item.worktreePath || !fs.existsSync(item.worktreePath)) return fail("作業ツリーがありません");
+      if (!["completed", "pr_failed"].includes(item.kind)) return fail(tr("追加指示を出せるのは、完了または PR 失敗のタスクです", "Follow-up instructions can only be given to completed or PR-failed tasks"));
+      if (!item.worktreePath || !fs.existsSync(item.worktreePath)) return fail(tr("作業ツリーがありません", "No worktree"));
       const reused = await load("features/tasks/execute/reusedWorktree.js");
       reused.resolveReusedWorktreeExecution(cwd, reused.toReusedTaskInfo(item, { resumeMode: "instruct" }));
       const preflight = await load("features/tasks/execute/providerPreflight.js");
@@ -226,7 +228,7 @@ async function run() {
         sourceRunSlug: matched || undefined,
         restartPoint: undefined,
       });
-      return ok("追加指示を付けて待機に戻しました");
+      return ok(tr("追加指示を付けて待機に戻しました", "Returned to pending with a follow-up instruction"));
     }
     case "order_read": {
       const item = find();
@@ -236,24 +238,24 @@ async function run() {
         return { text: fs.readFileSync(file, "utf8"), editable: item.kind === "pending", note: null };
       }
       const inline = (item.data && item.data.task) || item.content || null;
-      return { text: inline, editable: false, note: file ? "order.md がありません（タスクの本文を表示しています）" : "このタスクの指示は tasks.yaml に直接書かれています" };
+      return { text: inline, editable: false, note: file ? tr("order.md がありません（タスクの本文を表示しています）", "There is no order.md (showing the task text)") : tr("このタスクの指示は tasks.yaml に直接書かれています", "This task's instruction is written directly in tasks.yaml") };
     }
     case "order_write": {
       const item = find();
-      if (item.kind !== "pending") return fail("編集できるのは待機中のタスクだけです");
+      if (item.kind !== "pending") return fail(tr("編集できるのは待機中のタスクだけです", "Only pending tasks can be edited"));
       const dir = taskDirPath(item);
       const file = dir ? path.join(dir, "order.md") : null;
-      if (!file || !fs.existsSync(file)) return fail("order.md がないタスクは編集できません");
+      if (!file || !fs.existsSync(file)) return fail(tr("order.md がないタスクは編集できません", "Tasks without order.md cannot be edited"));
       fs.writeFileSync(file, input.text.endsWith("\n") ? input.text : input.text + "\n");
-      return ok("指示を保存しました");
+      return ok(tr("指示を保存しました", "Instruction saved"));
     }
     // The advisor's actions. Records change through TAKT's own store (its lock
     // and schema); a task that left pending in the meantime is refused.
     case "pending_update": {
       const workflowLoader = await load("infra/config/loaders/workflowLoader.js");
-      if (input.workflow && !workflowLoader.loadWorkflowByIdentifier(input.workflow, cwd)) return fail("ワークフローが見つかりません: " + input.workflow);
+      if (input.workflow && !workflowLoader.loadWorkflowByIdentifier(input.workflow, cwd)) return fail(tr("ワークフローが見つかりません: ", "Workflow not found: ") + input.workflow);
       const record = runner.store.read().tasks.find((task) => task.name === input.name && task.status === "pending");
-      if (!record) return fail("待機中のタスクではなくなりました: " + input.name);
+      if (!record) return fail(tr("待機中のタスクではなくなりました: ", "This is no longer a pending task: ") + input.name);
       let changedOrder = false;
       if (input.instruction && record.task_dir) {
         const dir = taskDirPath({ taskDir: record.task_dir });
@@ -262,7 +264,7 @@ async function run() {
         changedOrder = true;
       }
       const inline = input.instruction && !record.task_dir && !record.content_file;
-      if (input.instruction && !record.task_dir && record.content_file) return fail("指示がファイル (content_file) にあるタスクは書き換えられません");
+      if (input.instruction && !record.task_dir && record.content_file) return fail(tr("指示がファイル (content_file) にあるタスクは書き換えられません", "Tasks whose instruction is in a file (content_file) cannot be rewritten"));
       if (inline || input.workflow) {
         let found = false;
         runner.store.update((state) => ({
@@ -272,16 +274,16 @@ async function run() {
             return Object.assign({}, task, inline ? { content: input.instruction } : {}, input.workflow ? { workflow: input.workflow } : {});
           }),
         }));
-        if (!found) return fail("待機中のタスクではなくなりました: " + input.name);
+        if (!found) return fail(tr("待機中のタスクではなくなりました: ", "This is no longer a pending task: ") + input.name);
       }
-      return ok(changedOrder || inline ? (input.workflow ? "指示とワークフローを更新しました" : "指示を更新しました") : "ワークフローを更新しました");
+      return ok(changedOrder || inline ? (input.workflow ? tr("指示とワークフローを更新しました", "Instruction and workflow updated") : tr("指示を更新しました", "Instruction updated")) : tr("ワークフローを更新しました", "Workflow updated"));
     }
     case "pending_split": {
       const workflowLoader = await load("infra/config/loaders/workflowLoader.js");
       const record = runner.store.read().tasks.find((task) => task.name === input.name && task.status === "pending");
-      if (!record) return fail("待機中のタスクではなくなりました: " + input.name);
+      if (!record) return fail(tr("待機中のタスクではなくなりました: ", "This is no longer a pending task: ") + input.name);
       const workflow = input.workflow || record.workflow;
-      if (workflow && !workflowLoader.loadWorkflowByIdentifier(workflow, cwd)) return fail("ワークフローが見つかりません: " + workflow);
+      if (workflow && !workflowLoader.loadWorkflowByIdentifier(workflow, cwd)) return fail(tr("ワークフローが見つかりません: ", "Workflow not found: ") + workflow);
       // Keep how the task runs; a fixed branch name cannot be shared, so it is dropped.
       const keep = {};
       for (const key of ["worktree", "base_branch", "auto_pr", "draft_pr", "issue", "runtime_assignment"]) {
@@ -296,9 +298,9 @@ async function run() {
       const original = runner.listAllTaskItems().find((item) => item.name === input.name && item.kind === "pending");
       const del = await load("features/tasks/list/taskDeleteActions.js");
       if (!original || !del.deleteTaskResources(original)) {
-        return fail("分けたタスク (" + created.join(", ") + ") は積みましたが、元のタスクを削除できませんでした。元のタスクは手動で削除してください");
+        return fail(tr("分けたタスク (", "The split tasks (") + created.join(", ") + tr(") は積みましたが、元のタスクを削除できませんでした。元のタスクは手動で削除してください", ") were queued, but the original task could not be deleted. Delete it manually"));
       }
-      return ok(created.length + " 件に分けて積み直しました: " + created.join(", "), { created: created });
+      return ok(created.length + tr(" 件に分けて積み直しました: ", " tasks queued after splitting: ") + created.join(", "), { created: created });
     }
     case "pending_reorder": {
       // Pending tasks run in file order: move the named ones into the given
@@ -319,7 +321,7 @@ async function run() {
         moved = slots.length;
         return { tasks: tasks };
       });
-      return moved >= 2 ? ok("実行順を並べ替えました") : fail("並べ替える待機中のタスクがありません");
+      return moved >= 2 ? ok(tr("実行順を並べ替えました", "Run order rearranged")) : fail(tr("並べ替える待機中のタスクがありません", "There are no pending tasks to rearrange"));
     }
     case "diff_files": {
       const item = find();
@@ -343,7 +345,7 @@ async function run() {
           return { path: file, status: letter, additions: stat.additions, deletions: stat.deletions };
         });
       }
-      if (files.length === 0 && uncommitted.length === 0) note = target.base + " との差分はありません";
+      if (files.length === 0 && uncommitted.length === 0) note = target.base + tr(" との差分はありません", " has no differences");
       return { base: target.base, branch: item.branch, source: target.source, files: files, uncommitted: uncommitted, note: note };
     }
     case "diff_file": {
@@ -352,7 +354,7 @@ async function run() {
       const LIMIT = 400000;
       let patch;
       if (input.uncommitted) {
-        if (!target.worktreeOk) throw new Error("作業ツリーがありません");
+        if (!target.worktreeOk) throw new Error(tr("作業ツリーがありません", "No worktree"));
         const untracked = git(item.worktreePath, ["ls-files", "--others", "--exclude-standard", "--", input.path]).trim() !== "";
         patch = untracked
           ? gitOut(item.worktreePath, ["diff", "--no-index", "--no-color", "--no-ext-diff", "--", "/dev/null", input.path])
@@ -392,22 +394,22 @@ async function run() {
       const created = existing
         ? { success: true, url: existing.url }
         : gitModule.createPullRequestSafely(provider, { branch: item.branch, title: draft.title, body: draft.body, base: draft.base, draft: item.data ? item.data.draft_pr : undefined }, cwd);
-      if (!created.success) return fail("PR の作成に失敗しました: " + created.error);
+      if (!created.success) return fail(tr("PR の作成に失敗しました: ", "Failed to create the PR: ") + created.error);
       if (item.kind === "pr_failed") {
         try {
           runner.completePublishedTask(item.name, created.url);
         } catch (error) {
-          return ok("PR は公開済みですが、タスクの状態を保存できませんでした。もう一度「PR を作成」を実行すると保存し直せます: " + (error && error.message ? error.message : String(error)), { url: created.url });
+          return ok(tr("PR は公開済みですが、タスクの状態を保存できませんでした。もう一度「PR を作成」を実行すると保存し直せます: ", "The PR is published but the task state could not be saved. Run \"Create PR\" again to save it: ") + (error && error.message ? error.message : String(error)), { url: created.url });
         }
       }
-      return ok(existing ? "既存の PR を使います" : "PR を作りました", { url: created.url });
+      return ok(existing ? tr("既存の PR を使います", "Using the existing PR") : tr("PR を作りました", "PR created"), { url: created.url });
     }
     case "pull": {
       const item = find();
       const pull = await load("features/tasks/list/taskPullAction.js");
-      if (!item.worktreePath || !fs.existsSync(item.worktreePath)) return fail("作業ツリーがありません");
+      if (!item.worktreePath || !fs.existsSync(item.worktreePath)) return fail(tr("作業ツリーがありません", "No worktree"));
       const done = pull.pullFromRemote(cwd, item);
-      return done ? ok("リモートから pull して push しました") : fail("pull に失敗しました。出力を確認してください（分岐している場合は「ルートから取り込む」を使ってください）");
+      return done ? ok(tr("リモートから pull して push しました", "Pulled from the remote and pushed")) : fail(tr("pull に失敗しました。出力を確認してください（分岐している場合は「ルートから取り込む」を使ってください）", "Pull failed. Check the output (if the branches have diverged, use \"Sync from root\")"));
     }
     default:
       throw new Error("unknown op " + input.op);
@@ -418,7 +420,7 @@ try {
   emit(await run(), 0);
 } catch (error) {
   const text = error && error.code === "ERR_MODULE_NOT_FOUND"
-    ? "このバージョンの TAKT では使えません（内部モジュールが見つかりません）: " + (error.message || "").split("\n")[0]
+    ? tr("このバージョンの TAKT では使えません（内部モジュールが見つかりません）: ", "Not available in this version of TAKT (internal module not found): ") + (error.message || "").split("\n")[0]
     : (error && error.message ? error.message : String(error));
   emit({ __error: text }, 1);
 }
@@ -449,7 +451,7 @@ export function parseBridgeOutput(output: string): { value: unknown | null; rest
 }
 
 export function bridgeEnv(root: string, cwd: string, op: string, input: Record<string, unknown>): Record<string, string> {
-  return { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ ...input, op, cwd }) };
+  return { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ ...input, op, cwd, uiLang: lang() }) };
 }
 
 /**
@@ -464,7 +466,7 @@ export async function runBridge<T>(
   options: BridgeOptions = {},
 ): Promise<{ value: T; output: string }> {
   const root = findTaktRoot();
-  if (!root) throw new Error("takt が見つかりません（PATH を確認してください）");
+  if (!root) throw new Error(tr("takt が見つかりません（PATH を確認してください）", "takt was not found (check your PATH)"));
   const result = await runCommand("node", ["--input-type=module", "-e", BRIDGE_SOURCE], {
     cwd,
     ...(options.signal ? { signal: options.signal } : {}),
@@ -473,7 +475,7 @@ export async function runBridge<T>(
   });
   const { value, rest } = parseBridgeOutput(result.output);
   if (value === null) {
-    throw new Error(`TAKT の内部 API を呼べませんでした（TAKT の更新で変わった可能性があります）${rest ? `: ${rest.split("\n").slice(-3).join(" / ")}` : ""}`);
+    throw new Error(tr("TAKT の内部 API を呼べませんでした（TAKT の更新で変わった可能性があります）", "Could not call TAKT's internal API (it may have changed in a TAKT update)") + (rest ? `: ${rest.split("\n").slice(-3).join(" / ")}` : ""));
   }
   const error = (value as { __error?: unknown }).__error;
   if (typeof error === "string") throw new Error(error);

@@ -7,6 +7,7 @@ import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { callTakt } from "../../lib/host-lib.js";
 import { runDirectorBridge } from "./bridge.js";
 import { chatThreadStateSchema, type ChatThreadState, type DefaultAgent, type DirectorConversation, type DirectorHistory, type DirectorOverview, type directorHostMethods } from "./contract.js";
+import { tr } from "../../lib/lang.js";
 
 const pluginHome = () => process.env.BB_PLUGIN_TAKT_HOME || join(homedir(), ".bb-plugin-takt");
 
@@ -62,9 +63,9 @@ export function directorHostHandlers(): HostHandlersFor<typeof directorHostMetho
       // Only repositories TAKT's director knows as managers (or their goals) are answered here.
       const overview = await runDirectorBridge<DirectorOverview>(context, "overview", {}, context.signal);
       const known = overview.managers.some((manager) => manager.repositoryDirectories.includes(repositoryDirectory));
-      if (!known) return { ok: false, message: "このリポジトリは TAKT のマネージャー一覧にありません" };
+      if (!known) return { ok: false, message: tr("このリポジトリは TAKT のマネージャー一覧にありません", "This repository is not in TAKT's manager list") };
       const result = await callTakt(repositoryDirectory, "takt_answer_goal_question", { goalId, questionId, answer }, context.signal);
-      return { ok: result.ok, message: result.ok ? "回答しました" : result.text || "回答できませんでした" };
+      return { ok: result.ok, message: result.ok ? tr("回答しました", "Answered") : result.text || tr("回答できませんでした", "Could not answer") };
     },
   };
 }

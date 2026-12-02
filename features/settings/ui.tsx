@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { FixWithAI } from "../director/fix-ui";
 import { useCachedState } from "../../lib/ui";
+import { LangSwitch, tr } from "../../lib/i18n";
 
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
 type Profile = Record<string, unknown> & { provider?: string; model?: string; options?: Record<string, unknown> };
@@ -38,12 +39,12 @@ const PROVIDERS = [
 
 /** The effort-like option each provider takes, and its values. Empty values mean free text. */
 const EFFORT: Record<string, { key: string; label: string; values: string[] }> = {
-  pi: { key: "thinking_level", label: "思考レベル（thinking_level）", values: ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
-  codex: { key: "reasoning_effort", label: "推論の強さ（reasoning_effort）", values: ["none", "low", "medium", "high", "xhigh"] },
+  pi: { key: "thinking_level", get label() { return tr("思考レベル（thinking_level）", "Thinking level (thinking_level)"); }, values: ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
+  codex: { key: "reasoning_effort", get label() { return tr("推論の強さ（reasoning_effort）", "Reasoning effort (reasoning_effort)"); }, values: ["none", "low", "medium", "high", "xhigh"] },
   "claude-sdk": { key: "effort", label: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
   "claude-headless": { key: "effort", label: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
   claude: { key: "effort", label: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
-  "deepseek-harness": { key: "reasoning_effort", label: "推論の強さ（reasoning_effort）", values: ["off", "low", "high", "max"] },
+  "deepseek-harness": { key: "reasoning_effort", get label() { return tr("推論の強さ（reasoning_effort）", "Reasoning effort (reasoning_effort)"); }, values: ["off", "low", "high", "max"] },
   kiro: { key: "effort", label: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
   copilot: { key: "effort", label: "effort", values: ["low", "medium", "high"] },
   opencode: { key: "variant", label: "variant", values: [] },
@@ -56,6 +57,11 @@ const CLAUDE_ALIASES = ["opus", "sonnet", "haiku"];
 
 function errorText(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
+}
+
+function savedNotice(backup: string | null | undefined): string {
+  const base = backup ? backup.split("/").at(-1) : "";
+  return backup ? tr(`保存しました（元のファイル: ${base}）`, `Saved (original file: ${base})`) : tr("保存しました", "Saved");
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -101,7 +107,7 @@ function ExtensionPicker({ rpc, projectId, current, onAdd }: { rpc: Rpc; project
       (result) => {
         setRecommended(result.packages);
         setTerms(result.terms);
-        if (result.error) setError(`おすすめの一部を取得できませんでした: ${result.error}`);
+        if (result.error) setError(tr(`おすすめの一部を取得できませんでした: ${result.error}`, `Could not load some recommendations: ${result.error}`));
       },
       (cause) => setError(errorText(cause)),
     );
@@ -140,12 +146,12 @@ function ExtensionPicker({ rpc, projectId, current, onAdd }: { rpc: Rpc; project
               <div className="flex flex-wrap items-center gap-x-2">
                 <span className="font-medium">{item.name}</span>
                 <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{item.reason}</span>
-                {item.weeklyDownloads ? <span className="text-[10px] text-muted-foreground">週 {item.weeklyDownloads.toLocaleString()} DL</span> : null}
+                {item.weeklyDownloads ? <span className="text-[10px] text-muted-foreground">{tr(`週 ${item.weeklyDownloads.toLocaleString()} DL`, `${item.weeklyDownloads.toLocaleString()} DL/week`)}</span> : null}
               </div>
               {item.description ? <div className="truncate text-muted-foreground">{item.description}</div> : null}
             </div>
             <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => onAdd(item.spec)}>
-              追加
+              {tr("追加", "Add")}
             </Button>
           </li>
         ))}
@@ -161,38 +167,38 @@ function ExtensionPicker({ rpc, projectId, current, onAdd }: { rpc: Rpc; project
           search();
         }}
       >
-        <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pi の拡張機能を検索（例: browser, memory, git）" aria-label="Pi の拡張機能を検索" />
+        <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("Pi の拡張機能を検索（例: browser, memory, git）", "Search Pi extensions (e.g. browser, memory, git)")} aria-label={tr("Pi の拡張機能を検索", "Search Pi extensions")} />
         <Button type="submit" size="sm" disabled={busy}>
           <Icon name="Search" className="size-3.5" />
-          検索
+          {tr("検索", "Search")}
         </Button>
       </form>
       {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
       {results ? (
         <div className="mt-2">
-          <div className="mb-1 text-xs font-medium text-muted-foreground">検索結果</div>
-          {results.length === 0 ? <p className="text-xs text-muted-foreground">見つかりませんでした。</p> : list(results)}
+          <div className="mb-1 text-xs font-medium text-muted-foreground">{tr("検索結果", "Search results")}</div>
+          {results.length === 0 ? <p className="text-xs text-muted-foreground">{tr("見つかりませんでした。", "No results.")}</p> : list(results)}
         </div>
       ) : null}
       {recommended === null ? (
-        <p className="mt-2 text-xs text-muted-foreground">おすすめを探しています…</p>
+        <p className="mt-2 text-xs text-muted-foreground">{tr("おすすめを探しています…", "Looking for recommendations…")}</p>
       ) : (
         <>
           {(() => {
-            const forProject = recommended.filter((item) => item.reason.startsWith("このプロジェクト"));
-            const popular = recommended.filter((item) => item.reason === "人気");
-            const mine = recommended.filter((item) => item.reason.startsWith("普段使い"));
+            const forProject = recommended.filter((item) => item.source === "project");
+            const popular = recommended.filter((item) => item.source === "popular");
+            const mine = recommended.filter((item) => item.source === "mine");
             return (
               <>
                 {forProject.length > 0 ? (
                   <div className="mt-2">
-                    <div className="mb-1 text-xs font-medium text-muted-foreground">このプロジェクト向け（{terms.join(", ")}）</div>
+                    <div className="mb-1 text-xs font-medium text-muted-foreground">{tr(`このプロジェクト向け（${terms.join(", ")}）`, `For this project (${terms.join(", ")})`)}</div>
                     {list(forProject)}
                   </div>
                 ) : null}
                 {popular.length > 0 ? (
                   <div className="mt-2">
-                    <div className="mb-1 text-xs font-medium text-muted-foreground">人気（週間ダウンロード順）</div>
+                    <div className="mb-1 text-xs font-medium text-muted-foreground">{tr("人気（週間ダウンロード順）", "Popular (by weekly downloads)")}</div>
                     {list(popular)}
                   </div>
                 ) : null}
@@ -200,7 +206,7 @@ function ExtensionPicker({ rpc, projectId, current, onAdd }: { rpc: Rpc; project
                   <div className="mt-2">
                     <button type="button" className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground" onClick={() => setShowMine(!showMine)} aria-expanded={showMine}>
                       <Icon name={showMine ? "ChevronDown" : "ChevronRight"} className="size-3" />
-                      普段の Pi で使っている拡張機能（{mine.length}）
+                      {tr(`普段の Pi で使っている拡張機能（${mine.length}）`, `Extensions you use in Pi (${mine.length})`)}
                     </button>
                     {showMine ? list(mine) : null}
                   </div>
@@ -303,23 +309,23 @@ function ProfileCard({
     <li className="border-b border-border last:border-b-0">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50" aria-expanded={open}>
         <Icon name={open ? "ChevronDown" : "ChevronRight"} className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="font-medium">{isNew ? "新しいプロファイル" : name}</span>
-        {isDefault ? <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary">既定</span> : null}
+        <span className="font-medium">{isNew ? tr("新しいプロファイル", "New profile") : name}</span>
+        {isDefault ? <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[11px] text-primary">{tr("既定", "Default")}</span> : null}
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {String(profile.provider ?? "")} {String(profile.model ?? "")}
           {effortSpec && options[effortSpec.key] ? ` · ${String(options[effortSpec.key])}` : ""}
-          {Array.isArray(options.extensions) && options.extensions.length > 0 ? ` · 拡張機能 ${options.extensions.length}` : ""}
+          {Array.isArray(options.extensions) && options.extensions.length > 0 ? tr(` · 拡張機能 ${options.extensions.length}`, ` · ${options.extensions.length} ${options.extensions.length === 1 ? "extension" : "extensions"}`) : ""}
         </span>
       </button>
       {open ? (
         <div className="space-y-3 border-t border-border bg-muted/30 px-3 py-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="プロファイル名">
-              <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} aria-label="プロファイル名" />
+            <Field label={tr("プロファイル名", "Profile name")}>
+              <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} aria-label={tr("プロファイル名", "Profile name")} />
             </Field>
-            <Field label="プロバイダ">
+            <Field label={tr("プロバイダ", "Provider")}>
               <NativeSelect
-                label="プロバイダ"
+                label={tr("プロバイダ", "Provider")}
                 value={provider}
                 onChange={(value) => {
                   setProvider(value);
@@ -330,18 +336,18 @@ function ProfileCard({
               />
             </Field>
             <Field
-              label="モデル"
+              label={tr("モデル", "Model")}
               hint={
                 provider === "pi"
                   ? piModel
-                    ? `${piModel.provider} · context ${piModel.context}${piModel.thinking ? " · thinking 対応" : " · thinking 非対応"}`
-                    : "provider/model の形式。候補は pi --list-models の結果です"
+                    ? `${piModel.provider} · context ${piModel.context}${piModel.thinking ? tr(" · thinking 対応", " · thinking supported") : tr(" · thinking 非対応", " · thinking not supported")}`
+                    : tr("provider/model の形式。候補は pi --list-models の結果です", "Format: provider/model. Suggestions come from pi --list-models.")
                   : provider.startsWith("claude")
-                    ? "opus / sonnet / haiku の別名か、モデル ID"
+                    ? tr("opus / sonnet / haiku の別名か、モデル ID", "An alias (opus / sonnet / haiku) or a model ID")
                     : undefined
               }
             >
-              <Input value={model} onChange={(event) => setModel(event.target.value)} list={datalistId} placeholder="空欄ならプロバイダの既定" aria-label="モデル" />
+              <Input value={model} onChange={(event) => setModel(event.target.value)} list={datalistId} placeholder={tr("空欄ならプロバイダの既定", "Leave empty for the provider default")} aria-label={tr("モデル", "Model")} />
               <datalist id={datalistId}>
                 {suggestions.map((suggestion) => (
                   <option key={suggestion} value={suggestion} />
@@ -355,7 +361,7 @@ function ProfileCard({
                     label={effortSpec.label}
                     value={effort}
                     onChange={setEffort}
-                    options={[{ value: "", label: "（既定）" }, ...effortSpec.values.map((value) => ({ value, label: value }))]}
+                    options={[{ value: "", label: tr("（既定）", "(default)") }, ...effortSpec.values.map((value) => ({ value, label: value }))]}
                   />
                 ) : (
                   <Input value={effort} onChange={(event) => setEffort(event.target.value)} aria-label={effortSpec.label} />
@@ -374,20 +380,20 @@ function ProfileCard({
           {provider === "pi" ? (
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Pi の拡張機能（extensions）</span>
+                <span className="text-xs font-medium text-muted-foreground">{tr("Pi の拡張機能（extensions）", "Pi extensions (extensions)")}</span>
                 <Button size="sm" variant="outline" className="h-7" onClick={() => setShowPicker(!showPicker)}>
                   <Icon name="Search" className="size-3.5" />
-                  {showPicker ? "閉じる" : "拡張機能を探す"}
+                  {showPicker ? tr("閉じる", "Close") : tr("拡張機能を探す", "Find extensions")}
                 </Button>
               </div>
               {extensions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">なし。TAKT は Pi の全体設定を読み込まないため、使う拡張機能はここに指定します。</p>
+                <p className="text-xs text-muted-foreground">{tr("なし。TAKT は Pi の全体設定を読み込まないため、使う拡張機能はここに指定します。", "None. TAKT does not load Pi's global settings, so list the extensions to use here.")}</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {extensions.map((spec) => (
                     <span key={spec} className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-xs">
                       {spec}
-                      <button type="button" aria-label={`${spec} を外す`} className="text-muted-foreground hover:text-destructive" onClick={() => setExtensions(extensions.filter((item) => item !== spec))}>
+                      <button type="button" aria-label={tr(`${spec} を外す`, `Remove ${spec}`)} className="text-muted-foreground hover:text-destructive" onClick={() => setExtensions(extensions.filter((item) => item !== spec))}>
                         <Icon name="CircleX" className="size-3" />
                       </button>
                     </span>
@@ -402,7 +408,7 @@ function ProfileCard({
 
           {Object.keys(otherOptions).length > 0 || Object.keys(otherFields).length > 0 ? (
             <div>
-              <div className="mb-1 text-xs font-medium text-muted-foreground">その他の設定（そのまま保持します。変更は YAML で行ってください）</div>
+              <div className="mb-1 text-xs font-medium text-muted-foreground">{tr("その他の設定（そのまま保持します。変更は YAML で行ってください）", "Other settings (kept as they are; edit them in YAML)")}</div>
               <pre className="max-h-32 overflow-auto rounded bg-muted p-2 text-[11px]">
                 {JSON.stringify({ ...otherFields, ...(Object.keys(otherOptions).length > 0 ? { options: otherOptions } : {}) }, null, 2)}
               </pre>
@@ -411,11 +417,11 @@ function ProfileCard({
 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy || draftName.trim() === ""} onClick={() => void save()}>
-              保存
+              {tr("保存", "Save")}
             </Button>
             {!isNew && !isDefault ? (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void onApply([{ op: "setDefaultProfile", name }])}>
-                既定にする
+                {tr("既定にする", "Make default")}
               </Button>
             ) : null}
             {!isNew ? (
@@ -424,11 +430,11 @@ function ProfileCard({
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
-                  const copy = window.prompt("複製先のプロファイル名", `${name}-copy`);
+                  const copy = window.prompt(tr("複製先のプロファイル名", "Name for the copy"), `${name}-copy`);
                   if (copy) void onApply([{ op: "setProfile", name: copy, profile: buildProfile() }]);
                 }}
               >
-                複製
+                {tr("複製", "Duplicate")}
               </Button>
             ) : null}
             {!isNew && !isDefault ? (
@@ -437,11 +443,11 @@ function ProfileCard({
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
-                  if (window.confirm(`プロファイル ${name} を削除します。よろしいですか？`)) void onApply([{ op: "deleteProfile", name }]);
+                  if (window.confirm(tr(`プロファイル ${name} を削除します。よろしいですか？`, `Delete profile ${name}?`))) void onApply([{ op: "deleteProfile", name }]);
                 }}
               >
                 <Icon name="Trash2" className="size-3.5" />
-                削除
+                {tr("削除", "Delete")}
               </Button>
             ) : null}
           </div>
@@ -456,15 +462,19 @@ function ProfileCard({
 // jump links. The search matches section words, config.yaml fields (label,
 // hint, key), and profiles (name, provider, model, extensions).
 
-type SectionId = "update" | "profiles" | "targets" | "config" | "runtime";
+type SectionId = "language" | "update" | "profiles" | "targets" | "config" | "runtime";
 
+// Titles are getters so they follow the language at render time; the search
+// words carry both languages.
 const SECTIONS: Array<{ id: SectionId; title: string; scoped: boolean; words: string }> = [
-  { id: "update", title: "更新", scoped: false, words: "更新 アップデート バージョン version update 変更履歴 changelog 巻き戻し rollback 管理 SDK sdk npm mise takt-acp-bb 自己診断" },
-  { id: "profiles", title: "プロファイル", scoped: true, words: "プロファイル profile プロバイダ provider モデル model 思考レベル thinking 推論 effort reasoning 拡張機能 extensions pi claude codex 既定 default" },
-  { id: "targets", title: "割り当て", scoped: true, words: "割り当て assignment ペルソナ persona タグ tag ステップ step 内部エージェント internal_agents assistant selector プール pool ladder 自動選択" },
-  { id: "config", title: "config.yaml", scoped: true, words: "config.yaml 設定" },
-  { id: "runtime", title: "runtime.yaml", scoped: true, words: "runtime.yaml yaml 直接編集 assignments companion mcp" },
+  { id: "language", get title() { return tr("表示言語", "Display language"); }, scoped: false, words: "表示言語 言語 日本語 英語 自動 language display locale english japanese auto" },
+  { id: "update", get title() { return tr("更新", "Updates"); }, scoped: false, words: "更新 アップデート バージョン version update updates 変更履歴 changelog 巻き戻し rollback roll back 管理 SDK sdk managed npm mise takt-acp-bb 自己診断 diagnose" },
+  { id: "profiles", get title() { return tr("プロファイル", "Profiles"); }, scoped: true, words: "プロファイル profile profiles プロバイダ provider モデル model 思考レベル thinking 推論 effort reasoning 拡張機能 extensions pi claude codex 既定 default" },
+  { id: "targets", get title() { return tr("割り当て", "Assignments"); }, scoped: true, words: "割り当て assignment assignments ペルソナ persona タグ tag ステップ step 内部エージェント internal_agents assistant selector プール pool ladder 自動選択" },
+  { id: "config", get title() { return "config.yaml"; }, scoped: true, words: "config.yaml 設定 settings" },
+  { id: "runtime", get title() { return "runtime.yaml"; }, scoped: true, words: "runtime.yaml yaml 直接編集 edit directly assignments companion mcp" },
 ];
+const section = (id: SectionId) => SECTIONS.find((candidate) => candidate.id === id)!;
 
 function profileText(name: string, profile: Profile): string {
   const options = asRecord(profile.options);
@@ -536,7 +546,7 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
     try {
       const result = await rpc.call("runtime_apply", { projectId, scope, ops });
       if (!result.ok) {
-        setError(`保存しませんでした。\n${result.error ?? ""}`);
+        setError(tr(`保存しませんでした。\n${result.error ?? ""}`, `Not saved.\n${result.error ?? ""}`));
         return false;
       }
       if (result.file) {
@@ -545,7 +555,7 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
       }
       setAdding(false);
       setVersion((value) => value + 1);
-      setNotice(`保存しました${result.backup ? `（元のファイル: ${result.backup.split("/").at(-1)}）` : ""}`);
+      setNotice(savedNotice(result.backup));
       return true;
     } catch (cause) {
       setError(errorText(cause));
@@ -567,38 +577,40 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
     saving.current = false;
     if (!result) return;
     if (!result.ok) {
-      setError(`保存しませんでした。TAKT の検証で問題がありました:\n${result.error ?? ""}`);
+      setError(tr(`保存しませんでした。TAKT の検証で問題がありました:\n${result.error ?? ""}`, `Not saved. TAKT's validation found a problem:\n${result.error ?? ""}`));
       return;
     }
     if (result.file) setFile(result.file);
     setVersion((value) => value + 1);
-    setNotice(`保存しました${result.backup ? `（元のファイル: ${result.backup.split("/").at(-1)}）` : ""}`);
+    setNotice(savedNotice(result.backup));
   };
 
   // --- what the search shows ---
   const searching = query.trim() !== "";
   const profileHits = Object.entries(profiles).filter(([name, profile]) => matchesQuery(profileText(name, asRecord(profile) as Profile), query));
+  const sectionMatches = (id: SectionId) => matchesQuery(`${section(id).title} ${section(id).words}`, query);
   const shown: Record<SectionId, boolean> = {
-    update: !searching || matchesQuery(`${SECTIONS[0]!.title} ${SECTIONS[0]!.words}`, query),
-    profiles: !searching || matchesQuery(`プロファイル ${SECTIONS[1]!.words}`, query) || profileHits.length > 0,
-    targets: !searching || matchesQuery(`割り当て ${SECTIONS[2]!.words}`, query),
-    config: !searching || configMatchCount(query) > 0 || matchesQuery(`config.yaml ${SECTIONS[3]!.words}`, query),
-    runtime: !searching || matchesQuery(`runtime.yaml ${SECTIONS[4]!.words}`, query),
+    language: !searching || sectionMatches("language"),
+    update: !searching || sectionMatches("update"),
+    profiles: !searching || sectionMatches("profiles") || profileHits.length > 0,
+    targets: !searching || sectionMatches("targets"),
+    config: !searching || configMatchCount(query) > 0 || sectionMatches("config"),
+    runtime: !searching || sectionMatches("runtime"),
   };
   // A query naming the section itself shows the whole section.
-  const profilesWhole = !searching || matchesQuery(`プロファイル ${SECTIONS[1]!.words}`, query);
-  const configWhole = !searching || matchesQuery(`config.yaml ${SECTIONS[3]!.words}`, query);
+  const profilesWhole = !searching || sectionMatches("profiles");
+  const configWhole = !searching || sectionMatches("config");
   const visibleProfiles = profilesWhole ? Object.entries(profiles) : profileHits;
   const nothing = searching && !Object.values(shown).some(Boolean);
 
   const jump = (id: SectionId) => document.getElementById(`takt-settings-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const sectionHeader = (id: SectionId, extra?: ReactNode) => {
-    const section = SECTIONS.find((candidate) => candidate.id === id)!;
+    const current = section(id);
     return (
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-base font-semibold">{section.title}</h2>
-        {section.scoped ? <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{scope === "global" ? "全体" : "このプロジェクト"}</span> : null}
+        <h2 className="text-base font-semibold">{current.title}</h2>
+        {current.scoped ? <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{scope === "global" ? tr("全体", "Global") : tr("このプロジェクト", "This project")}</span> : null}
         <div className="ml-auto flex items-center gap-2">{extra}</div>
       </div>
     );
@@ -618,16 +630,16 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
               onKeyDown={(event) => {
                 if (event.key === "Escape") setQuery("");
               }}
-              placeholder="設定を検索（例: thinking、Slack、並列、拡張機能）  /"
-              aria-label="設定を検索"
+              placeholder={tr("設定を検索（例: thinking、Slack、並列、拡張機能）  /", "Search settings (e.g. thinking, Slack, concurrency, extensions)  /")}
+              aria-label={tr("設定を検索", "Search settings")}
               className="h-9 pl-8"
             />
           </div>
-          <div role="tablist" aria-label="設定の範囲" className="flex rounded-md border border-border p-0.5">
+          <div role="tablist" aria-label={tr("設定の範囲", "Settings scope")} className="flex rounded-md border border-border p-0.5">
             {(
               [
-                ["global", "全体（~/.takt）"],
-                ["project", "このプロジェクト（.takt）"],
+                ["global", tr("全体（~/.takt）", "Global (~/.takt)")],
+                ["project", tr("このプロジェクト（.takt）", "This project (.takt)")],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -647,18 +659,18 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
             ))}
           </div>
         </div>
-        <nav aria-label="設定の目次" className="flex flex-wrap gap-1 text-xs">
-          {SECTIONS.map((section) => (
+        <nav aria-label={tr("設定の目次", "Settings contents")} className="flex flex-wrap gap-1 text-xs">
+          {SECTIONS.map((entry) => (
             <button
-              key={section.id}
+              key={entry.id}
               type="button"
-              disabled={!shown[section.id]}
-              onClick={() => jump(section.id)}
-              className={cn("rounded-full border border-border px-2.5 py-0.5", shown[section.id] ? "text-foreground hover:bg-muted" : "text-muted-foreground/50")}
+              disabled={!shown[entry.id]}
+              onClick={() => jump(entry.id)}
+              className={cn("rounded-full border border-border px-2.5 py-0.5", shown[entry.id] ? "text-foreground hover:bg-muted" : "text-muted-foreground/50")}
             >
-              {section.title}
-              {searching && section.id === "config" && configMatchCount(query) > 0 ? `（${configMatchCount(query)}）` : ""}
-              {searching && section.id === "profiles" && !profilesWhole && profileHits.length > 0 ? `（${profileHits.length}）` : ""}
+              {entry.title}
+              {searching && entry.id === "config" && configMatchCount(query) > 0 ? `（${configMatchCount(query)}）` : ""}
+              {searching && entry.id === "profiles" && !profilesWhole && profileHits.length > 0 ? `（${profileHits.length}）` : ""}
             </button>
           ))}
         </nav>
@@ -666,7 +678,14 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
         {error ? <pre className="whitespace-pre-wrap text-sm text-destructive">{error}</pre> : null}
       </div>
 
-      {nothing ? <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">「{query}」に一致する設定はありません。</div> : null}
+      {nothing ? <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">{tr(`「${query}」に一致する設定はありません。`, `No settings match "${query}".`)}</div> : null}
+
+      {shown.language ? (
+        <section id="takt-settings-language" className="scroll-mt-28">
+          {sectionHeader("language", <LangSwitch />)}
+          <p className="text-xs text-muted-foreground">{tr("プラグインの表示言語。自動はシステムの言語に合わせます（日本語なら日本語、それ以外は英語）。", "The plugin's display language. Auto follows the system language (Japanese for Japanese, English otherwise).")}</p>
+        </section>
+      ) : null}
 
       {shown.update ? (
         <section id="takt-settings-update" className="scroll-mt-28">
@@ -681,20 +700,20 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{file?.path}</span>
             {file ? (
               file.validation.ok ? (
-                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">{file.exists ? "TAKT の検証 OK" : "まだありません"}</span>
+                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">{file.exists ? tr("TAKT の検証 OK", "Passes TAKT validation") : tr("まだありません", "Not created yet")}</span>
               ) : (
-                <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-[11px] text-destructive">TAKT の検証でエラー</span>
+                <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-[11px] text-destructive">{tr("TAKT の検証でエラー", "TAKT validation error")}</span>
               )
             ) : null}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            プロファイル・割り当て・runtime.yaml は同じファイル（runtime.yaml）です。両方にある場合はプロジェクトの設定が優先されます（同じ名前のプロファイルは丸ごと置き換わります）。保存する前に TAKT 自身で検証し、元のファイルをバックアップします。
+            {tr("プロファイル・割り当て・runtime.yaml は同じファイル（runtime.yaml）です。両方にある場合はプロジェクトの設定が優先されます（同じ名前のプロファイルは丸ごと置き換わります）。保存する前に TAKT 自身で検証し、元のファイルをバックアップします。", "Profiles, assignments and runtime.yaml are the same file (runtime.yaml). When both exist, the project settings take priority (a profile with the same name is replaced entirely). Before saving, TAKT itself validates the result and the original file is backed up.")}
           </p>
           {file?.validation.warning ? <p className="mt-1 text-xs text-muted-foreground">{file.validation.warning}</p> : null}
           {file && !file.validation.ok ? <pre className="mt-2 whitespace-pre-wrap rounded bg-destructive/10 p-2 text-[11px] text-destructive">{file.validation.error}</pre> : null}
           {file && !file.validation.ok ? (
             <div className="mt-2 flex">
-              <FixWithAI rpc={rpc} projectId={projectId} title={`${file.path} が TAKT の検証を通らない`} problem={`ファイル: ${file.path}\n\nTAKT（RuntimeProviderFileSchema）の検証エラー:\n${file.validation.error ?? ""}`} />
+              <FixWithAI rpc={rpc} projectId={projectId} title={tr(`${file.path} が TAKT の検証を通らない`, `${file.path} fails TAKT validation`)} problem={tr(`ファイル: ${file.path}\n\nTAKT（RuntimeProviderFileSchema）の検証エラー:\n${file.validation.error ?? ""}`, `File: ${file.path}\n\nTAKT (RuntimeProviderFileSchema) validation error:\n${file.validation.error ?? ""}`)} />
             </div>
           ) : null}
         </div>
@@ -707,13 +726,13 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
             <>
               {Object.keys(profiles).length > 0 ? (
                 <label className="flex items-center gap-1.5 text-sm">
-                  既定
+                  {tr("既定", "Default")}
                   <NativeSelect
-                    label="既定のプロファイル"
+                    label={tr("既定のプロファイル", "Default profile")}
                     value={defaultProfile}
                     onChange={(value) => value && void apply([{ op: "setDefaultProfile", name: value }])}
                     options={[
-                      ...(defaultProfile === "" ? [{ value: "", label: defaults.ladder ? "（ladder）" : defaults.assignment ? `（assignment: ${String(defaults.assignment)}）` : "（未設定）" }] : []),
+                      ...(defaultProfile === "" ? [{ value: "", label: defaults.ladder ? "（ladder）" : defaults.assignment ? `（assignment: ${String(defaults.assignment)}）` : tr("（未設定）", "(not set)") }] : []),
                       ...Object.keys(profiles).map((name) => ({ value: name, label: name })),
                     ]}
                   />
@@ -721,12 +740,12 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
               ) : null}
               <Button size="sm" variant={adding ? "secondary" : "default"} onClick={() => setAdding(!adding)}>
                 <Icon name="Plus" className="size-3.5" />
-                新しいプロファイル
+                {tr("新しいプロファイル", "New profile")}
               </Button>
             </>,
           )}
           {file === null ? (
-            <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">読み込み中…</div>
+            <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{tr("読み込み中…", "Loading…")}</div>
           ) : (
             <ul key={version} className="overflow-hidden rounded-lg border border-border bg-card">
               {adding ? <ProfileCard rpc={rpc} projectId={projectId} name="" profile={{ provider: "pi" }} isDefault={false} isNew lists={lists} onApply={apply} /> : null}
@@ -734,7 +753,7 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
                 <ProfileCard key={name} rpc={rpc} projectId={projectId} name={name} profile={asRecord(profile) as Profile} isDefault={name === defaultProfile} isNew={false} lists={lists} onApply={apply} />
               ))}
               {!adding && Object.keys(profiles).length === 0 ? (
-                <li className="px-3 py-4 text-center text-sm text-muted-foreground">プロファイルはありません。「新しいプロファイル」から作成できます。</li>
+                <li className="px-3 py-4 text-center text-sm text-muted-foreground">{tr("プロファイルはありません。「新しいプロファイル」から作成できます。", "No profiles. Create one with \"New profile\".")}</li>
               ) : null}
             </ul>
           )}
@@ -760,9 +779,9 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
           {sectionHeader("runtime")}
           <button type="button" className="flex items-center gap-1 text-sm font-medium" onClick={() => setRawOpen(!rawOpen)} aria-expanded={rawOpen}>
             <Icon name={rawOpen ? "ChevronDown" : "ChevronRight"} className="size-3.5" />
-            YAML を直接編集
+            {tr("YAML を直接編集", "Edit YAML directly")}
           </button>
-          <p className="mt-1 text-[11px] text-muted-foreground">フォームにない項目（assignments、companion、mcp など）はここで編集します。コメントは保持されます。</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{tr("フォームにない項目（assignments、companion、mcp など）はここで編集します。コメントは保持されます。", "Edit items that are not in the form (assignments, companion, mcp, etc.) here. Comments are kept.")}</p>
           {rawOpen ? (
             <div className="mt-2">
               <textarea
@@ -775,10 +794,10 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
               />
               <div className="mt-2 flex gap-2">
                 <Button size="sm" onClick={() => void saveRaw()}>
-                  検証して保存
+                  {tr("検証して保存", "Validate and save")}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setRaw(file.text)}>
-                  元に戻す
+                  {tr("元に戻す", "Revert")}
                 </Button>
               </div>
             </div>
