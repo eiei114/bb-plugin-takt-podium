@@ -163,6 +163,14 @@ function TaktPage({ subPath }: { subPath: string }) {
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto box-border w-full max-w-4xl px-4 pb-6 pt-3 md:px-5 md:pt-4">
+        <div className="mb-1.5 flex justify-end">
+          <span
+            className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-px text-[10px] leading-4 text-amber-700 dark:text-amber-400"
+            title="TAKT Podium は実験版の非公式プラグインです。動作や画面は予告なく変わることがあります。"
+          >
+            実験版
+          </span>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="tablist" aria-label="TAKT" className="flex rounded-md border border-border p-0.5">
             {(

@@ -1,3 +1,6 @@
+**Experimental**: an early release. Features and screens may change without
+notice, and parts rely on TAKT internals that a TAKT update can break.
+
 TAKT Podium is an unofficial bb plugin for [TAKT](https://github.com/nrslib/takt),
 the CLI that runs AI coding agents through YAML-defined workflows. See TAKT's
 tasks, runs and manager goals in bb, and act on them without the TUI. It is

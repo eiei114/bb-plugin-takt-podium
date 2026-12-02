@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-takt-podium",
   "version": "0.1.0",
-  "description": "Unofficial bb plugin for TAKT: tasks, live runs and manager goals in bb",
+  "description": "Experimental, unofficial bb plugin for TAKT: tasks, live runs and manager goals in bb",
   "license": "MIT",
   "keywords": ["bb-plugin", "takt", "ai-agents", "workflow", "orchestration"],
   "repository": {
@@ -19,7 +19,7 @@
   },
   "bb": {
     "name": "TAKT Podium",
-    "description": "TAKT のタスク、実行の経過、manager の goal を bb の画面で見て操作する非公式プラグイン",
+    "description": "TAKT のタスク、実行の経過、manager の goal を bb の画面で見て操作する非公式プラグイン（実験版）",
     "branding": {
       "icon": "./assets/icon.svg"
     },
