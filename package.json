@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-takt-podium",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Experimental, unofficial bb plugin for TAKT: tasks, live runs and manager goals in bb",
   "license": "MIT",
   "keywords": ["bb-plugin", "takt", "ai-agents", "workflow", "orchestration", "inbox", "task-queue"],
@@ -9,6 +9,23 @@
     "url": "git+https://github.com/eiei114/bb-plugin-takt-podium.git"
   },
   "homepage": "https://github.com/eiei114/bb-plugin-takt-podium#readme",
+  "files": [
+    "dist",
+    "bin",
+    "assets",
+    "screenshots",
+    "PLUGIN_OVERVIEW.md",
+    "app.tsx",
+    "server.ts",
+    "host.ts",
+    "contract.ts",
+    "features",
+    "lib",
+    "components",
+    "hooks",
+    "components.json",
+    "tsconfig.json"
+  ],
   "bbMarketplace": {
     "category": "tasks-and-workflows",
     "secondaryCategories": ["agents-and-providers"],

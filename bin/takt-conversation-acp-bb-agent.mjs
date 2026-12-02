@@ -1259,7 +1259,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       initializeParams = params;
       return {
         protocolVersion: 1,
-        agentInfo: { name: mode === "director" ? "takt-director" : "takt-manager", title: name, version: "0.2.0" },
+        agentInfo: { name: mode === "director" ? "takt-director" : "takt-manager", title: name, version: "0.2.1" },
         agentCapabilities: { loadSession: false, promptCapabilities: { image: false, audio: false, embeddedContext: false } },
         authMethods: [],
       };
