@@ -12,8 +12,20 @@ updates) and TAKT as a chat agent. TAKT itself is not modified.
 > TAKT internals that a TAKT update can break. Try it on projects where that is
 > acceptable, and keep your own backups.
 
-The plugin's screens are in Japanese. This README gives each screen label in
-English with the Japanese label in parentheses, so you can find it on screen.
+## Demo
+
+[![A manager asks "Does this frame look right?" with the rendered Blender frame, and it is answered yes or no in the Inbox](./docs/media/frame-check.gif)](./docs/media/takt-podium-blender.mp4)
+
+Click the image for the two-minute video ([MP4](./docs/media/takt-podium-blender.mp4)):
+ask the manager for a change to a Blender animation, approve its goal proposal
+in the Inbox, let the task render, answer "Does this frame look right?" yes or
+no with the rendered frame in front of you, then clear TAKT's leftovers in
+Cleanup.
+
+The screens switch between Japanese and English (the switch at the top right;
+Auto follows the system language). The video shows the Japanese screens. This
+README gives each screen label in English with the Japanese label in
+parentheses, so you can find it on either screen.
 
 ## Requirements
 

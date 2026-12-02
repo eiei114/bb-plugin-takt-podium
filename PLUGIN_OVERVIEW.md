@@ -8,13 +8,19 @@ not made or endorsed by the TAKT authors.
 
 ## What you get
 
-- A **TAKT Podium** page in the left sidebar:
+- A **TAKT Podium** page in the left sidebar, in Japanese or English:
   - **Inbox**: what TAKT is waiting on you for, across projects — goal
-    proposals, questions and notices — answered in place.
+    proposals, questions with their options, pre-run recommendations and
+    notices — answered in place. Images and videos a question points to are
+    shown in its card, so a rendered frame or a screenshot is judged where it
+    is asked, and an AI recommendation can be prepared for questions without
+    one.
   - **Tasks**: every task by status, each run's steps, reports and logs, the
     failure reason, and actions — enqueue, tell a running task, diff, merge,
     delete the branch, and requeue or retry. Images and videos can be
-    attached to instructions.
+    attached to instructions. Before `takt run`, pending tasks can be
+    reviewed from the manager's point of view: a better-suited workflow,
+    concerns, or a rewritten instruction, applied only when you choose.
   - The `takt run` / `takt watch` runner: start, stop, and the latest output.
   - **Manager** and **Director**: goals with their state, proposals to
     approve or reject, pending questions, and chats with TAKT's director and

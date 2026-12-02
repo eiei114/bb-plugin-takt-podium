@@ -1,16 +1,24 @@
 {
   "name": "bb-plugin-takt-podium",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Experimental, unofficial bb plugin for TAKT: tasks, live runs and manager goals in bb",
   "license": "MIT",
-  "keywords": ["bb-plugin", "takt", "ai-agents", "workflow", "orchestration"],
+  "keywords": ["bb-plugin", "takt", "ai-agents", "workflow", "orchestration", "inbox", "task-queue"],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/eiei114/bb-plugin-takt-podium.git"
   },
   "homepage": "https://github.com/eiei114/bb-plugin-takt-podium#readme",
   "bbMarketplace": {
-    "category": "tasks-and-workflows"
+    "category": "tasks-and-workflows",
+    "secondaryCategories": ["agents-and-providers"],
+    "screenshots": [
+      "./screenshots/01-inbox-frame-check.png",
+      "./screenshots/02-pre-run-optimization.png",
+      "./screenshots/03-goal-proposal.png",
+      "./screenshots/04-workflow-steps.png",
+      "./screenshots/05-cleanup.png"
+    ]
   },
   "type": "module",
   "engines": {
@@ -19,7 +27,7 @@
   },
   "bb": {
     "name": "TAKT Podium",
-    "description": "TAKT のタスク、実行の経過、manager の goal を bb の画面で見て操作する非公式プラグイン（実験版）",
+    "description": "Run TAKT tasks and manager goals from bb, and answer what they ask in one inbox, with screenshots and renders shown inline.",
     "branding": {
       "icon": "./assets/icon.svg"
     },
@@ -60,6 +68,5 @@
     "tailwind-merge": "^3.7.0",
     "typescript": "^5.7.0",
     "vaul": "^1.1.2"
-  },
-  "description": "TAKT tasks, runs and manager goals inside bb"
+  }
 }
