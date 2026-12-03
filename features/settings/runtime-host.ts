@@ -4,14 +4,15 @@
 // written, and the previous file is kept as runtime.yaml.bak.<timestamp>.
 // Edits go through a YAML document, so comments and sections the page does not
 // edit survive.
-import { execFile, execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isMap, parse as parseYaml, parseDocument } from "yaml";
 import type { PiModel, PiPackage, RuntimeFile, RuntimeOp, RuntimeScope } from "./contract.js";
 import { validateAgainstTakt } from "./validate.js";
+import { findTaktPackage } from "../../lib/find-executable.mjs";
 import { tr } from "../../lib/lang.js";
 
 // ---------------------------------------------------------------------------
@@ -28,17 +29,7 @@ interface SafeParser {
 let validatorPromise: Promise<SafeParser | null> | null = null;
 
 function findTaktRoot(): string | null {
-  try {
-    const bin = execFileSync("/bin/sh", ["-c", "command -v takt"], { encoding: "utf8" }).trim();
-    let dir = dirname(realpathSync(bin));
-    while (dir !== dirname(dir)) {
-      if (existsSync(join(dir, "dist", "infra", "config", "runtime-provider", "schema.js"))) return dir;
-      dir = dirname(dir);
-    }
-  } catch {
-    // No takt on PATH.
-  }
-  return null;
+  return findTaktPackage(join("dist", "infra", "config", "runtime-provider", "schema.js"), { command: "takt" });
 }
 
 /** TAKT's RuntimeProviderFileSchema from the installed package, or null when it cannot be loaded. */

@@ -18,6 +18,7 @@
 
 - bb 0.50 或更高版本。
 - 项目所在机器的 PATH 中有 `takt` 和 `takt-mcp`（TAKT 0.78 或更高版本）。插件会在那台机器上运行它们。
+- 支持 Windows / macOS / Linux。`takt` 和 `takt-acp` 由插件自己查找（PATH 与 Windows 的 `PATHEXT`、npm 全局布局、mise shim，或 `TAKT_ROOT`），不经过 shell，因此 Windows 不需要 `/bin/sh`。
 - 聊天功能：需要把 TAKT 注册为 bb 的 ACP 代理（见下文）。
 - 可选：`gh`（用于选择 PR），push-notifications 插件（用于通知）。
 
@@ -178,7 +179,7 @@ bb plugin config provider-acp set customAgents \
 
 环境变量：
 
-- `TAKT_ROOT` — TAKT 包目录（默认：从 PATH 上的 `takt-acp` 查找）。
+- `TAKT_ROOT` — TAKT 包目录。设置为存在的目录时，插件和包装脚本会优先使用；未设置时从 PATH 上的 `takt` / `takt-acp` 查找（Windows 上还包括 npm 全局布局和 mise shim）。
 - `TAKT_ACP_COMMAND` — 回退时使用的命令（默认：`takt-acp`）。
 - `TAKT_ACP_BB_TRACE` — 追加写入客户端消息的文件，用于调试。
 - `BB_PLUGIN_TAKT_HOME` — 聊天会话的保存位置（默认 `~/.bb-plugin-takt`）。

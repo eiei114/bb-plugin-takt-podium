@@ -31,13 +31,14 @@
 // Register in bb:
 //   bb plugin config provider-acp set customAgents \
 //     '[{"id":"takt","displayName":"TAKT","command":"takt-acp-bb"}]'
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { appendFileSync, existsSync, realpathSync } from "node:fs";
+import { appendFileSync, realpathSync } from "node:fs";
 import { register } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
+import { findTaktPackage } from "../lib/find-executable.mjs";
 
 // --- stdout is for protocol messages only --------------------------------
 // Terminal output from TAKT helpers or provider extensions loaded in-process
@@ -64,15 +65,10 @@ export function trace(line) {
 }
 
 function findTaktRoot() {
-  if (process.env.TAKT_ROOT) return realpathSync(process.env.TAKT_ROOT);
-  const entry = execFileSync("/bin/sh", ["-c", "command -v takt-acp"], { encoding: "utf8" }).trim();
   // takt-acp → <root>/dist/app/acp/index.js
-  let dir = dirname(realpathSync(entry));
-  while (dir !== dirname(dir)) {
-    if (existsSync(join(dir, "package.json")) && existsSync(join(dir, "dist", "app", "acp", "agent.js"))) return dir;
-    dir = dirname(dir);
-  }
-  throw new Error(`cannot find the TAKT package from ${entry}`);
+  const root = findTaktPackage(join("dist", "app", "acp", "agent.js"), { command: "takt-acp" });
+  if (root !== null) return root;
+  throw new Error("cannot find the TAKT package: set TAKT_ROOT or put takt-acp on PATH");
 }
 
 async function runSelfCheck() {

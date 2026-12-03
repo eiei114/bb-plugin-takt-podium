@@ -5,14 +5,15 @@
 //   takt merge, npm install…); record and log live in the plugin data dir.
 // - runCommand / runCommandToFile: one-shot commands with captured output.
 // - importTakt: load a module from the installed TAKT's dist/ (internals).
-import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { experimental_sanitizeInheritedChildProcessEnv, type ExperimentalHostRpcContext } from "@get-bb/plugin-sdk/host";
 import type { hostSignals } from "../contract.js";
 import packageJson from "../package.json";
+import { findTaktPackage } from "./find-executable.mjs";
 
 export type HostContext = ExperimentalHostRpcContext<typeof hostSignals>;
 
@@ -359,19 +360,12 @@ export function stopJob(context: HostContext, kind: string, key: string, signal:
 // ---------------------------------------------------------------------------
 // The installed TAKT
 
-/** The installed TAKT package directory (the one `takt` on PATH runs), or null. */
+/**
+ * The installed TAKT package directory (the one `takt` on PATH runs), or null.
+ * TAKT_ROOT wins; see lib/find-executable.mjs for the search.
+ */
 export function findTaktRoot(): string | null {
-  try {
-    const bin = execFileSync("/bin/sh", ["-c", "command -v takt"], { encoding: "utf8", env: childEnv() }).trim();
-    let dir = dirname(realpathSync(bin));
-    while (dir !== dirname(dir)) {
-      if (existsSync(join(dir, "package.json")) && existsSync(join(dir, "dist"))) return dir;
-      dir = dirname(dir);
-    }
-  } catch {
-    // No takt on PATH.
-  }
-  return null;
+  return findTaktPackage("dist", { command: "takt" });
 }
 
 export function installedTaktVersion(root = findTaktRoot()): string | null {

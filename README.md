@@ -32,6 +32,9 @@ parentheses, so you can find it on either screen.
 - bb 0.50 or later.
 - `takt` and `takt-mcp` on the PATH of the machine that owns the project
   (TAKT 0.78 or later). The plugin runs them there.
+- Windows, macOS or Linux. The plugin finds `takt` and `takt-acp` itself —
+  PATH (with `PATHEXT` on Windows), npm's global layout, mise shims, or
+  `TAKT_ROOT` — without a shell, so a Windows host needs no `/bin/sh`.
 - For the chat side: TAKT registered as a bb ACP agent (below).
 - Optional: `gh` for the PR picker, the push-notifications plugin for
   notifications.
@@ -356,7 +359,10 @@ bb plugin config provider-acp set customAgents \
 
 Environment variables:
 
-- `TAKT_ROOT` — TAKT package directory (default: found from `takt-acp` on PATH).
+- `TAKT_ROOT` — TAKT package directory. The plugin and the wrappers use it
+  first when it is set to an existing directory; otherwise they look for
+  `takt` / `takt-acp` on PATH (the npm global layout and mise shims on
+  Windows included).
 - `TAKT_ACP_COMMAND` — command for the fallback (default: `takt-acp`).
 - `TAKT_ACP_BB_TRACE` — file to append client messages to, for debugging.
 - `BB_PLUGIN_TAKT_HOME` — where chat sessions are saved (default `~/.bb-plugin-takt`).
