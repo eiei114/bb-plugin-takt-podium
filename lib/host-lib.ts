@@ -14,6 +14,7 @@ import { experimental_sanitizeInheritedChildProcessEnv, type ExperimentalHostRpc
 import type { hostSignals } from "../contract.js";
 import packageJson from "../package.json";
 import { findTaktPackage } from "./find-executable.mjs";
+import { npmEntry, startLauncher, stopTree, taktEntry } from "./job-windows.mjs";
 
 export type HostContext = ExperimentalHostRpcContext<typeof hostSignals>;
 
@@ -275,6 +276,41 @@ interface JobRecord {
 
 const EXIT_MARKER = "[bb-plugin-takt] exit ";
 
+/** One command a Windows job runs, without a shell. */
+export interface WindowsJobStep {
+  /** Line printed before the step, like the shell's `echo "== npm install"`. */
+  echo?: string;
+  file: string;
+  args: string[];
+}
+
+/** The Windows form of a job: the steps a POSIX shell script would run, in order. */
+export interface WindowsJob {
+  steps: WindowsJobStep[];
+}
+
+/** A Windows step that runs `args` with the TAKT in package directory `root`. */
+export function taktStepAt(root: string, args: string[], echo?: string): WindowsJobStep {
+  return { ...(echo === undefined ? {} : { echo }), file: process.execPath, args: [taktEntry(root), ...args] };
+}
+
+/** A Windows step that runs the installed TAKT CLI, without its .cmd shim. */
+export function taktStep(args: string[], echo?: string): WindowsJobStep {
+  const root = findTaktRoot();
+  if (!root) throw new Error("takt not found (check your PATH)");
+  return taktStepAt(root, args, echo);
+}
+
+/** A Windows step that runs a Node module body, like `node --input-type=module -e "<source>"`. */
+export function nodeStep(source: string, echo?: string): WindowsJobStep {
+  return { ...(echo === undefined ? {} : { echo }), file: process.execPath, args: ["--input-type=module", "-e", source] };
+}
+
+/** A Windows step that runs npm from the given global prefix, without its shell shim. */
+export function npmStep(prefix: string, args: string[], echo?: string): WindowsJobStep {
+  return { ...(echo === undefined ? {} : { echo }), file: process.execPath, args: [npmEntry(prefix), ...args] };
+}
+
 function jobDir(context: HostContext, kind: string, key: string): string {
   const dir = join(context.experimental_paths.dataDir, kind, hashKey(key));
   mkdirSync(dir, { recursive: true });
@@ -318,10 +354,27 @@ export function jobStatus(context: HostContext, kind: string, key: string, lines
  * Start `script` with /bin/sh, detached, logging to the job's log. `args`
  * become $1… so values never need shell quoting. The exit code is appended
  * to the log so a finished job can be told from a crashed one.
+ *
+ * Windows has neither /bin/sh nor a way to spawn a `takt.cmd` shim without a
+ * shell, so there the job runs `windows()` instead: the same steps as direct
+ * commands under a Node launcher (lib/job-windows.mjs), which writes the same
+ * log and exit marker. `windows` is a function so the POSIX path still starts
+ * exactly what it started before.
  */
 export function startJob(
   context: HostContext,
-  options: { kind: string; key: string; mode: string; cwd: string; script: string; args?: string[]; env?: Record<string, string> },
+  options: {
+    kind: string;
+    key: string;
+    mode: string;
+    cwd: string;
+    /** POSIX form: a shell script, with `args` as $1… */
+    script: string;
+    args?: string[];
+    env?: Record<string, string>;
+    /** Windows form: the same steps, built only when a job really starts there. */
+    windows?: () => WindowsJob;
+  },
 ): JobStatus {
   const dir = jobDir(context, options.kind, options.key);
   const current = readJob(dir);
@@ -330,28 +383,59 @@ export function startJob(
   }
   const logFile = join(dir, "job.log");
   writeFileSync(logFile, `[bb-plugin-takt] ${options.mode} in ${options.cwd} at ${new Date().toISOString()}\n`);
+  const pid = process.platform === "win32" ? startWindowsJob(dir, logFile, options) : startShellJob(logFile, options);
+  if (pid === undefined) throw new Error(`Failed to start ${options.mode}`);
+  writeFileSync(join(dir, "job.json"), JSON.stringify({ mode: options.mode, pid, startedAt: new Date().toISOString(), logFile }));
+  return jobStatus(context, options.kind, options.key);
+}
+
+interface JobStartOptions {
+  mode: string;
+  cwd: string;
+  script: string;
+  args?: string[];
+  env?: Record<string, string>;
+  windows?: () => WindowsJob;
+}
+
+function jobEnv(options: JobStartOptions): NodeJS.ProcessEnv {
+  return childEnv({ TAKT_NO_TTY: "1", ...(options.env ?? {}) });
+}
+
+function startShellJob(logFile: string, options: JobStartOptions): number | undefined {
   const fd = openSync(logFile, "a");
   const child = spawn("/bin/sh", ["-c", `{ ${options.script}\n} < /dev/null; echo "${EXIT_MARKER}$?"`, "job", ...(options.args ?? [])], {
     cwd: options.cwd,
-    env: childEnv({ TAKT_NO_TTY: "1", ...(options.env ?? {}) }),
+    env: jobEnv(options),
     detached: true,
     stdio: ["ignore", fd, fd],
   });
   closeSync(fd);
-  if (child.pid === undefined) throw new Error(`Failed to start ${options.mode}`);
+  if (child.pid === undefined) return undefined;
   child.unref();
-  writeFileSync(join(dir, "job.json"), JSON.stringify({ mode: options.mode, pid: child.pid, startedAt: new Date().toISOString(), logFile }));
-  return jobStatus(context, options.kind, options.key);
+  return child.pid;
+}
+
+/** Write the launcher and its steps, then start the launcher detached, logging to the job log. */
+function startWindowsJob(dir: string, logFile: string, options: JobStartOptions): number | undefined {
+  const job = options.windows?.();
+  if (!job) throw new Error(`${options.mode} cannot run on Windows yet`);
+  return startLauncher(dir, logFile, { cwd: options.cwd, marker: EXIT_MARKER, steps: job.steps }, { env: jobEnv(options) });
 }
 
 /** Interrupt a job's whole process group (the shell leads it). */
 export function stopJob(context: HostContext, kind: string, key: string, signal: NodeJS.Signals = "SIGINT"): JobStatus {
   const record = readJob(jobDir(context, kind, key));
   if (record && isAlive(record.pid)) {
-    try {
-      process.kill(-record.pid, signal);
-    } catch {
-      process.kill(record.pid, signal);
+    if (process.platform === "win32") {
+      // Windows has no process groups or signals: kill the tree, forcefully if it lingers.
+      stopTree(record.pid, { alive: isAlive });
+    } else {
+      try {
+        process.kill(-record.pid, signal);
+      } catch {
+        process.kill(record.pid, signal);
+      }
     }
   }
   return jobStatus(context, kind, key);

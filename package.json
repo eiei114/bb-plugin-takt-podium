@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-takt-podium",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Experimental, unofficial bb plugin for TAKT: tasks, live runs and manager goals in bb",
   "license": "MIT",
   "keywords": [
@@ -95,5 +95,8 @@
     "tailwind-merge": "^3.7.0",
     "typescript": "^5.7.0",
     "vaul": "^1.1.2"
+  },
+  "scripts": {
+    "test": "node --test test/"
   }
 }

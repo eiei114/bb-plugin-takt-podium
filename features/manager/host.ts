@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
-import { childEnv, isAlive, jobStatus, runCommand, startJob, stopJob, stripAnsi, type HostContext } from "../../lib/host-lib.js";
+import { childEnv, isAlive, jobStatus, runCommand, startJob, stopJob, stripAnsi, taktStep, type HostContext } from "../../lib/host-lib.js";
 import { findExecutable } from "../../lib/find-executable.mjs";
 import type { DaemonStatus, PrFlow, PrItem, managerHostMethods } from "./contract.js";
 import { tr } from "../../lib/lang.js";
@@ -183,7 +183,15 @@ export function managerHostHandlers(): HostHandlersFor<typeof managerHostMethods
       const current = await daemonStatus(context);
       if (current.running) throw new Error(tr(`daemon はすでに動いています（pid ${current.pid}${current.resident ? "、常駐" : "、非常駐"}）。常駐にするには先に停止してください。`, `The daemon is already running (pid ${current.pid}${current.resident ? ", resident" : ", not resident"}). Stop it first to make it resident.`));
       // Foreground `takt daemon --resident`, kept alive as a detached job.
-      startJob(context, { kind: DAEMON_KIND, key: "global", mode: "daemon", cwd: homedir(), script: 'takt "$@"', args: ["daemon", "--resident"] });
+      startJob(context, {
+        kind: DAEMON_KIND,
+        key: "global",
+        mode: "daemon",
+        cwd: homedir(),
+        script: 'takt "$@"',
+        args: ["daemon", "--resident"],
+        windows: () => ({ steps: [taktStep(["daemon", "--resident"])] }),
+      });
       for (let attempt = 0; attempt < 20; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 250));
         const status = await daemonStatus(context);
@@ -202,7 +210,16 @@ export function managerHostHandlers(): HostHandlersFor<typeof managerHostMethods
       const { args, mode } = flowArgs(flow);
       const gh = await findGh();
       const env: Record<string, string> = gh === null ? {} : { PATH: withGhOnPath(gh).PATH ?? "" };
-      startJob(context, { kind: PR_KIND, key: cwd, mode, cwd, script: 'takt "$@"', args, env });
+      startJob(context, {
+        kind: PR_KIND,
+        key: cwd,
+        mode,
+        cwd,
+        script: 'takt "$@"',
+        args,
+        env,
+        windows: () => ({ steps: [taktStep(args)] }),
+      });
       return jobStatus(context, PR_KIND, cwd, 150);
     },
     pr_job_stop: ({ cwd }, context) => {

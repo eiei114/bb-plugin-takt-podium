@@ -13,8 +13,11 @@ import {
   installedTaktVersion,
   isAlive,
   jobStatus,
+  npmStep,
   runCommand,
   startJob,
+  taktStep,
+  taktStepAt,
   type HostContext,
 } from "../../lib/host-lib.js";
 import { affectsOf, compareVersions, parseChangelog, parseVersion, type UserSetup } from "./changelog.js";
@@ -467,6 +470,7 @@ export async function updateStart(
     checks: [],
     message: null,
   };
+  const npm = { path: status.npm.path, prefix: status.prefix };
   try {
     // The job runs in the plugin's own folder: TAKT reads <cwd>/.takt/config.yaml as a project
     // config, so running it in the home directory would parse ~/.takt/config.yaml as one.
@@ -480,8 +484,20 @@ export async function updateStart(
         'echo "== npm install" && "$2" install -g --prefix "$1" "takt@$3" --no-fund --no-audit --loglevel=error ' +
         '&& echo "== takt update" && "$1/bin/takt" update ' +
         '&& echo "== takt --version" && "$1/bin/takt" --version',
-      args: [status.prefix, status.npm.path, input.version],
+      args: [npm.prefix, npm.path, input.version],
       env: { NO_UPDATE_NOTIFIER: "1" },
+      // Windows: npm and the freshly installed TAKT as their own JavaScript, no shell.
+      windows: () => ({
+        steps: [
+          npmStep(
+            npm.prefix,
+            ["install", "-g", "--prefix", npm.prefix, `takt@${input.version}`, "--no-fund", "--no-audit", "--loglevel=error"],
+            "== npm install",
+          ),
+          taktStepAt(join(npm.prefix, "node_modules", "takt"), ["update"], "== takt update"),
+          taktStepAt(join(npm.prefix, "node_modules", "takt"), ["--version"], "== takt --version"),
+        ],
+      }),
     });
     writeJson(stateFile(context), state);
     return { ok: true, error: null, blockers, job };
@@ -659,14 +675,16 @@ export async function sdkStatus(): Promise<{ providers: SdkRow[]; error: string 
 
 export function sdkStart(input: { provider: string; action: "install" | "update" }, context: HostContext) {
   try {
+    const args = [input.action, input.provider];
     const job = startJob(context, {
       kind: SDK_KIND,
       key: input.provider,
       mode: `${input.action} ${input.provider}`,
       cwd: updateDir(context),
       script: 'echo "== takt $1 $2" && takt "$1" "$2"',
-      args: [input.action, input.provider],
+      args,
       env: { NO_UPDATE_NOTIFIER: "1" },
+      windows: () => ({ steps: [taktStep(args, `== takt ${input.action} ${input.provider}`)] }),
     });
     return { ok: true, error: null, job };
   } catch (cause) {
