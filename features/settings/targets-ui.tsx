@@ -34,7 +34,15 @@ function formOf(assignment: Plain): Form {
   return "profile";
 }
 
-const selectClass = "h-8 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-sm";
+// Same sizes as the shared Input: 32px/14px on mouse, 40px/16px on a phone's
+// touch screen (16px text keeps iOS from zooming the page on focus).
+const selectClass =
+  "h-8 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-sm max-md:pointer-coarse:h-10 max-md:pointer-coarse:text-base";
+
+// A square tap target for the inline ← / → / × glyph buttons. The glyph and the
+// aria-label stay as they are; only the box grows on a coarse pointer.
+const GLYPH_TAP_TARGET_CLASS =
+  "max-md:pointer-coarse:inline-flex max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-9 max-md:pointer-coarse:shrink-0 max-md:pointer-coarse:items-center max-md:pointer-coarse:justify-center";
 
 function Pick({ value, onChange, options, label, empty }: { value: string; onChange: (value: string) => void; options: string[]; label: string; empty?: string }) {
   const list = value !== "" && !options.includes(value) ? [value, ...options] : options;
@@ -88,24 +96,24 @@ function LadderEditor({ value, onChange, profiles }: { value: string[]; onChange
     onChange(next);
   };
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <div className="flex min-w-0 flex-1 flex-col gap-1 max-md:basis-full">
       <ol className="flex flex-wrap items-center gap-1">
         {value.map((name, index) => (
-          <li key={`${name}-${index}`} className="flex items-center gap-0.5 rounded border border-border bg-background px-1.5 py-0.5 text-xs">
+          <li key={`${name}-${index}`} className="flex items-center gap-0.5 rounded border border-border bg-background px-1.5 py-0.5 text-xs max-md:max-w-full">
             <span className="text-muted-foreground">{index + 1}.</span>
-            {name}
-            <button type="button" aria-label={tr(`${name} を前へ`, `Move ${name} earlier`)} className="px-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={index === 0} onClick={() => move(index, -1)}>
+            <span className="max-md:min-w-0 max-md:break-all">{name}</span>
+            <button type="button" aria-label={tr(`${name} を前へ`, `Move ${name} earlier`)} className={cn("px-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30", GLYPH_TAP_TARGET_CLASS)} disabled={index === 0} onClick={() => move(index, -1)}>
               ←
             </button>
-            <button type="button" aria-label={tr(`${name} を後ろへ`, `Move ${name} later`)} className="px-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={index === value.length - 1} onClick={() => move(index, 1)}>
+            <button type="button" aria-label={tr(`${name} を後ろへ`, `Move ${name} later`)} className={cn("px-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30", GLYPH_TAP_TARGET_CLASS)} disabled={index === value.length - 1} onClick={() => move(index, 1)}>
               →
             </button>
-            <button type="button" aria-label={tr(`${name} を外す`, `Remove ${name}`)} className="px-0.5 text-muted-foreground hover:text-destructive" onClick={() => onChange(value.filter((_, at) => at !== index))}>
+            <button type="button" aria-label={tr(`${name} を外す`, `Remove ${name}`)} className={cn("px-0.5 text-muted-foreground hover:text-destructive", GLYPH_TAP_TARGET_CLASS)} onClick={() => onChange(value.filter((_, at) => at !== index))}>
               ×
             </button>
           </li>
         ))}
-        <li>
+        <li className="max-md:min-w-0 max-md:max-w-full">
           <Pick value="" onChange={(name) => name && onChange([...value, name])} options={profiles} label={tr("ladder に追加するプロファイル", "Profile to add to the ladder")} empty={tr("＋ 追加", "+ Add")} />
         </li>
       </ol>
@@ -176,7 +184,7 @@ function TargetRow({
     <li className="flex flex-wrap items-center gap-2 px-3 py-2">
       {isNew ? (
         <>
-          <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} list={listId} placeholder={tr("名前", "Name")} aria-label={tr("名前", "Name")} className="h-8 w-56" />
+          <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} list={listId} placeholder={tr("名前", "Name")} aria-label={tr("名前", "Name")} className="h-8 w-full sm:w-56" />
           <datalist id={listId}>
             {suggestions
               .filter((candidate) => !existing.includes(candidate))
@@ -282,7 +290,7 @@ function PoolCard({
     <li className="px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         {isNew ? (
-          <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder={tr("プール名", "Pool name")} aria-label={tr("プール名", "Pool name")} className="h-8 w-56" />
+          <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder={tr("プール名", "Pool name")} aria-label={tr("プール名", "Pool name")} className="h-8 w-full sm:w-56" />
         ) : (
           <button type="button" className="flex items-center gap-1 text-sm font-medium" onClick={() => setOpen(!open)} aria-expanded={open}>
             <Icon name={open ? "ChevronDown" : "ChevronRight"} className="size-3.5" />
@@ -305,7 +313,7 @@ function PoolCard({
                   <option value="medium">medium</option>
                   <option value="high">high</option>
                 </select>
-                <button type="button" aria-label={tr("候補を外す", "Remove candidate")} className="text-muted-foreground hover:text-destructive" onClick={() => setDraft((current) => ({ ...current, candidates: current.candidates.filter((_, at) => at !== index) }))}>
+                <button type="button" aria-label={tr("候補を外す", "Remove candidate")} className={cn("text-muted-foreground hover:text-destructive", GLYPH_TAP_TARGET_CLASS)} onClick={() => setDraft((current) => ({ ...current, candidates: current.candidates.filter((_, at) => at !== index) }))}>
                   ×
                 </button>
               </li>
