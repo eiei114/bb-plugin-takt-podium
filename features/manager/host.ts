@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { childEnv, isAlive, jobStatus, runCommand, startJob, stopJob, stripAnsi, type HostContext } from "../../lib/host-lib.js";
+import { findExecutable } from "../../lib/find-executable.mjs";
 import type { DaemonStatus, PrFlow, PrItem, managerHostMethods } from "./contract.js";
 import { tr } from "../../lib/lang.js";
 
@@ -70,10 +71,20 @@ function exec(command: string, args: string[], options: { cwd?: string; env?: No
 
 /** Find gh: the host worker's PATH may lack mise shims or Homebrew. */
 async function findGh(): Promise<string | null> {
-  const found = await exec("/bin/sh", ["-c", "command -v gh"], {});
-  if (found.code === 0 && found.stdout.trim() !== "") return found.stdout.trim().split("\n")[0] ?? null;
+  const onPath = findExecutable("gh");
+  if (onPath !== null) return onPath;
   const home = homedir();
-  for (const candidate of [join(home, ".local/share/mise/shims/gh"), "/opt/homebrew/bin/gh", "/usr/local/bin/gh", join(home, ".local/bin/gh")]) {
+  const candidates = [
+    join(home, "scoop", "shims", "gh.exe"),
+    process.env.ProgramFiles ? join(process.env.ProgramFiles, "GitHub CLI", "gh.exe") : "",
+    process.env["ProgramFiles(x86)"] ? join(process.env["ProgramFiles(x86)"], "GitHub CLI", "gh.exe") : "",
+    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "GitHubCLI", "bin", "gh.exe") : "",
+    join(home, ".local/share/mise/shims/gh"),
+    "/opt/homebrew/bin/gh",
+    "/usr/local/bin/gh",
+    join(home, ".local/bin/gh"),
+  ].filter((candidate) => candidate !== "");
+  for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
   }
   return null;

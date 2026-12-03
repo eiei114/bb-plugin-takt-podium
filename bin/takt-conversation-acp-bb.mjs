@@ -4,10 +4,10 @@
 //   takt-director-acp-bb   → mode "director"
 //   takt-manager-acp-bb    → mode "manager" (the thread's checkout is the repository)
 // `--self-check` prints JSON {ok, mode, taktRoot, taktVersion, errors}.
-import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync } from "node:fs";
+import { join } from "node:path";
 import { Writable } from "node:stream";
+import { findTaktPackage } from "../lib/find-executable.mjs";
 
 // stdout carries protocol messages only; anything else TAKT prints goes to stderr.
 const writeToStdout = process.stdout.write.bind(process.stdout);
@@ -29,14 +29,9 @@ function trace(line) {
 }
 
 function findTaktRoot() {
-  if (process.env.TAKT_ROOT) return realpathSync(process.env.TAKT_ROOT);
-  const entry = execFileSync("/bin/sh", ["-c", "command -v takt"], { encoding: "utf8" }).trim();
-  let dir = dirname(realpathSync(entry));
-  while (dir !== dirname(dir)) {
-    if (existsSync(join(dir, "package.json")) && existsSync(join(dir, "dist", "features", "manager", "conversationIpcClient.js"))) return dir;
-    dir = dirname(dir);
-  }
-  throw new Error(`cannot find the TAKT package from ${entry}`);
+  const root = findTaktPackage(join("dist", "features", "manager", "conversationIpcClient.js"), { command: "takt" });
+  if (root !== null) return root;
+  throw new Error("cannot find the TAKT package: set TAKT_ROOT or put takt on PATH");
 }
 
 export async function run(mode) {

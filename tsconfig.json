@@ -4,6 +4,8 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "allowJs": true,
+    "checkJs": false,
     "jsx": "react-jsx",
     "lib": [
       "ES2022",

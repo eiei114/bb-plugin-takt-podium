@@ -18,6 +18,7 @@
 
 - bb 0.50 以降
 - プロジェクトのあるマシンの PATH に `takt` と `takt-mcp`（TAKT 0.78 以降）。プラグインはそのマシンでこれらを実行します。
+- Windows / macOS / Linux。`takt` と `takt-acp` はプラグイン自身が探します（PATH と Windows の `PATHEXT`、npm のグローバルな配置、mise の shim、または `TAKT_ROOT`）。シェルを使わないため、Windows に `/bin/sh` は要りません。
 - チャットで使う場合: TAKT を bb の ACP エージェントとして登録すること（後述）
 - 任意: PR を選ぶ機能に `gh`、通知に push-notifications プラグイン
 
@@ -178,7 +179,7 @@ bb plugin config provider-acp set customAgents \
 
 環境変数:
 
-- `TAKT_ROOT` — TAKT のパッケージのフォルダ（既定: PATH 上の `takt-acp` から探す）
+- `TAKT_ROOT` — TAKT のパッケージのフォルダ。実際のフォルダが設定されていれば、プラグインとラッパーが最初に使います（未設定なら PATH 上の `takt` / `takt-acp` から探します。Windows では npm のグローバルな配置と mise の shim も見ます）
 - `TAKT_ACP_COMMAND` — 切り替え先のコマンド（既定: `takt-acp`）
 - `TAKT_ACP_BB_TRACE` — クライアントのメッセージを追記するファイル（デバッグ用）
 - `BB_PLUGIN_TAKT_HOME` — チャットのセッションの保存先（既定 `~/.bb-plugin-takt`）
