@@ -34,7 +34,12 @@ parentheses, so you can find it on either screen.
   (TAKT 0.78 or later). The plugin runs them there.
 - Windows, macOS or Linux. The plugin finds `takt` and `takt-acp` itself —
   PATH (with `PATHEXT` on Windows), npm's global layout, mise shims, or
-  `TAKT_ROOT` — without a shell, so a Windows host needs no `/bin/sh`.
+  `TAKT_ROOT` — without a shell, so a Windows host needs no `/bin/sh`. Long
+  jobs (`takt run` / `takt watch`, `takt merge`, `takt install`, npm installs)
+  run on Windows as direct commands under a small Node launcher instead of a
+  shell script; stopping one ends its whole process tree, so `takt` and the
+  tasks it started go with it. Windows has no SIGINT, so a stopped job ends at
+  once instead of finishing its own cleanup.
 - For the chat side: TAKT registered as a bb ACP agent (below).
 - Optional: `gh` for the PR picker, the push-notifications plugin for
   notifications.

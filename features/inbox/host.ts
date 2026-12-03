@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
-import { findTaktRoot, jobStatus, startJob, type HostContext } from "../../lib/host-lib.js";
+import { findTaktRoot, jobStatus, nodeStep, startJob, type HostContext } from "../../lib/host-lib.js";
 import { runDirectorBridge } from "../director/bridge.js";
 import type { InboxMedia, InboxProposal, StoredRecommendation, inboxHostMethods } from "./contract.js";
 import { INBOX_SOURCE } from "./worker.js";
@@ -88,6 +88,7 @@ export function inboxHostHandlers(): HostHandlersFor<typeof inboxHostMethods> {
         cwd,
         script: 'exec node --input-type=module -e "$1"',
         args: [INBOX_SOURCE],
+        windows: () => ({ steps: [nodeStep(INBOX_SOURCE)] }),
         env: { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ uiLang: lang(), questions, out: outFile(context) }) },
       });
       return { started: true };

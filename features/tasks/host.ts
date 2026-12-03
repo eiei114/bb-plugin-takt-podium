@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
-import { findTaktRoot, isAlive, jobStatus, runCommand, runCommandToFile, startJob, stopJob, type HostContext } from "../../lib/host-lib.js";
+import { findTaktRoot, isAlive, jobStatus, nodeStep, runCommand, runCommandToFile, startJob, stopJob, taktStep, type HostContext } from "../../lib/host-lib.js";
 import { BRIDGE_SOURCE, bridgeEnv, parseBridgeOutput, runBridge } from "./bridge.js";
 import type { DiffFiles, PrPreview, RequeueOptions, TaskBranch, TaskJob, TaskOrder, TaskResult, tasksHostMethods } from "./contract.js";
 import { tr } from "../../lib/lang.js";
@@ -119,6 +119,8 @@ export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
           ),
         );
       }
+      // `takt run` / `takt watch`; on Windows the same command without a shell.
+      const runner = mode === "run" && ignoreExceed ? ["run", "--ignore-exceed"] : [mode];
       startJob(context, {
         kind: RUNNER_KIND,
         key: cwd,
@@ -126,6 +128,7 @@ export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
         cwd,
         script: mode === "run" && ignoreExceed ? 'takt run --ignore-exceed' : 'takt "$1"',
         args: [mode],
+        windows: () => ({ steps: [taktStep(runner)] }),
       });
       return runnerState(context, cwd);
     },
@@ -222,6 +225,7 @@ export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
           cwd,
           script: 'node --input-type=module -e "$1"',
           args: [BRIDGE_SOURCE],
+          windows: () => ({ steps: [nodeStep(BRIDGE_SOURCE)] }),
           env: bridgeEnv(root, cwd, action, { name, kind }),
         });
       } else {
@@ -233,6 +237,7 @@ export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
           cwd,
           script: 'takt list --non-interactive --action "$1" --branch "$2"',
           args: [action, branch],
+          windows: () => ({ steps: [taktStep(["list", "--non-interactive", "--action", action, "--branch", branch])] }),
         });
       }
       return toJob(context, cwd, name);

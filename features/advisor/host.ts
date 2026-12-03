@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { join, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
-import { findTaktRoot, hashKey, jobStatus, startJob, stopJob, type HostContext } from "../../lib/host-lib.js";
+import { findTaktRoot, hashKey, jobStatus, nodeStep, startJob, stopJob, type HostContext } from "../../lib/host-lib.js";
 import { runBridge } from "../tasks/bridge.js";
 import type { AdvisorResult, AdvisorState, AdvisorTask, advisorHostMethods } from "./contract.js";
 import { ADVISOR_SOURCE } from "./worker.js";
@@ -187,6 +187,7 @@ function start(context: HostContext, cwd: string, names: string[] | null): { sta
     cwd,
     script: 'exec node --input-type=module -e "$1"',
     args: [ADVISOR_SOURCE],
+    windows: () => ({ steps: [nodeStep(ADVISOR_SOURCE)] }),
     env: { BB_TAKT_ROOT: root, BB_TAKT_INPUT: JSON.stringify({ uiLang: lang(), cwd, names: names ?? [], out: join(base, "result.json") }) },
   });
   return { started: true, queued: false, message: tr("見直しを始めました", "Review started") };
