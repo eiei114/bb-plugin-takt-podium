@@ -204,6 +204,7 @@ bb plugin config provider-acp set customAgents \
 
 - 一条消息就是一个回合；流式文本显示为思考，工具显示为工具调用，回合结束时显示回复。
 - 目标提案以表单形式提供（登记 / 撤回提案 / 稍后），转给人的问题以回答表单形式提供。可用 `/proposal`、`/questions`、`/status`、`/stop`，manager 聊天中还可用 `/manager`。
+- TAKT 自身的命令按 `takt manager` 的补全提供，并原样发送给 TAKT：`/clear`（清空对话），manager 聊天中还有 `/make-goal` 和 `/verify`（仅限形式规约模式）。`/go` 和 `/tell` 属于 TAKT 聊天，不属于这两个对话。
 - TAKT 的 manager 按仓库或按工作区划分（多个仓库——可请 manager 接手另一个仓库）。对话属于 manager，而不属于 bb 线程所在的位置：manager 聊天默认与线程检出目录的 manager 对话（像 `takt manager` 一样进行注册）。可以通过输入框下方的 manager 选择器（マネージャー ▾；bb 会在下一条消息时应用）或 `/manager` 切换；在仓库之外时会询问要与哪个对话。线程会把自己重命名为正在对话的 manager（仅当标题仍为“TAKT Manager…”时），使用其环境中的 `BB_CLI` / `BB_THREAD_ID`。
 - 打开某个 manager（总览、项目的 Manager 标签页、收件箱条目）会打开该 manager 的线程——无论其仓库在哪里，每个 manager 只有一个（根据其状态文件已切换到其他 manager 的线程不会被重复使用）；已归档的线程在打开时会恢复。
 - 每个对话的工作状态：工作中（作業中；一个回合，或 `.takt/tasks.yaml` 中某个目标的任务正在运行或等待运行——同时显示任务及其工作流）、等你处理（あなた待ち；一个问题、一个目标提案或一个待合并的目标 PR；1 小时后变黄，1 天后变红）、失败（失敗；目标最近的任务失败，红色）、完成（完了；线程开始后登记的目标都已完成）。工作运行时会一直显示旋转图标，在“等你处理”或“失败”旁边也会显示。它会显示在 bb 的线程行上（在 bb 的线程列表中开启 Organize → Rows → Metadata）、总览标签页的每个 manager 上，以及 TAKT Podium 的侧边栏入口上。收件箱卡片用相同颜色显示经过的时间（“3 天前”）。

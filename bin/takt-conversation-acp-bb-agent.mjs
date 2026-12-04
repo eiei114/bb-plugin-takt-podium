@@ -199,7 +199,9 @@ const TEXT = {
       manager: "話しているマネージャーを表示・切り替える（リポジトリ・ワークスペース）",
       keep: "このスレッドを自動でアーカイブしない",
       "make-goal": "ここまでの会話からゴールの登録案を作る・作り直す",
-      model: "プロバイダのモデルを表示・変更する（/model provider/model、/model default で既定に戻す）",
+      verify: "現在の形式仕様を検証する（形式仕様モードのリポジトリのみ）",
+      clear: "会話をクリアして新しく始める",
+      model:"プロバイダのモデルを表示・変更する（/model provider/model、/model default で既定に戻す）",
       proposal: "確認待ちのゴールの登録案を確認し、登録するか取り下げる",
       questions: "あなた宛ての未回答の質問に回答する",
       status: "接続・実行中のターン・待ち件数・登録案・質問の状態を表示",
@@ -287,7 +289,9 @@ const TEXT = {
       manager: "Show or switch the manager (repository or workspace)",
       keep: "Do not archive this thread automatically",
       "make-goal": "Create or regenerate a goal proposal from this conversation",
-      model: "Show or change the provider's model (/model provider/model; /model default to reset)",
+      verify: "Verify the current formal specification (formal specification mode only)",
+      clear: "Clear the conversation and start fresh",
+      model:"Show or change the provider's model (/model provider/model; /model default to reset)",
       proposal: "Review the waiting goal proposal and register or dismiss it",
       questions: "Answer questions waiting for you",
       status: "Connection, running turn, queue, proposal and questions",
@@ -789,10 +793,18 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
   const say = (sessionId, text) => notify(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
   const think = (sessionId, text) => notify(sessionId, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text } });
 
-  const COMMANDS = mode === "manager" ? ["make-goal", "manager", "model", "proposal", "questions", "status", "stop", "keep"] : ["model", "proposal", "questions", "status", "stop", "keep"];
+  // TAKT's own commands, as `takt manager` completes them, go to the daemon as
+  // typed (/make-goal as the TUI sends it, below). /verify is the manager's
+  // only: the daemon does not verify for the director. The director TUI
+  // completes nothing, but the daemon clears the director's conversation too.
+  const TAKT_COMMANDS = mode === "manager" ? ["make-goal", "verify", "clear"] : ["clear"];
+  // Commands this agent answers itself.
+  const LOCAL_COMMANDS = mode === "manager" ? ["manager", "model", "proposal", "questions", "status", "stop", "keep"] : ["model", "proposal", "questions", "status", "stop", "keep"];
+  const COMMANDS = [...TAKT_COMMANDS, ...LOCAL_COMMANDS];
   // /make-goal as the TUI and Slack send it: a hidden request for the goal
   // summary, with requestProposal (TAKT proposes a goal only then).
   const MAKE_GOAL = "/make-goal";
+  const CLEAR = "/clear";
   function makeGoalOperation() {
     let text = null;
     try {
@@ -1305,12 +1317,14 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       await flushAway(session);
       const text = promptText(params.prompt);
       const slash = /^\/([a-z]+)(?:\s+(\S+))?\s*$/u.exec(text);
-      if (slash && COMMANDS.includes(slash[1])) {
+      if (slash && LOCAL_COMMANDS.includes(slash[1])) {
         await command(session, slash[1], slash[2]);
         return { stopReason: "end_turn" };
       }
+      // /clear only resets TAKT's conversation: no provider runs, and it is not a request.
+      const clearing = text === CLEAR;
       if (text !== "") {
-        if (!(await ensureProvider(session))) return { stopReason: "end_turn" };
+        if (!clearing && !(await ensureProvider(session))) return { stopReason: "end_turn" };
         const result = await runOperation(session, mode === "manager" && text === MAKE_GOAL ? makeGoalOperation() : { kind: "message", text });
         if (result.kind === "error") await say(session.id, `${result.message}\n`);
         else await say(session.id, `${resultText(result)}\n`);
@@ -1318,7 +1332,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       // What the turn produced for a person to decide.
       await offerProposal(session);
       await offerQuestions(session);
-      if (text !== "") await afterRequest(session);
+      if (text !== "" && !clearing) await afterRequest(session);
       return { stopReason: "end_turn" };
     })
     .onRequest(methods.agent.session.setConfigOption, passThroughParser, async ({ params }) => {
