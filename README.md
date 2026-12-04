@@ -39,7 +39,13 @@ parentheses, so you can find it on either screen.
   run on Windows as direct commands under a small Node launcher instead of a
   shell script; stopping one ends its whole process tree, so `takt` and the
   tasks it started go with it. Windows has no SIGINT, so a stopped job ends at
-  once instead of finishing its own cleanup.
+  once instead of finishing its own cleanup. `takt` and `takt-mcp` themselves
+  are npm `.cmd` shims there, which cannot start without a shell, so the plugin
+  runs their JavaScript entries with Node (an npm-only install works; no mise
+  needed), and it reads process command lines (who holds the daemon or a
+  project's run lock) from Win32_Process instead of `ps`. TAKT can take tens of
+  seconds to load every workflow on Windows, so the Workflows tab loads its
+  list in a separate process with a longer time limit.
 - For the chat side: TAKT registered as a bb ACP agent (below).
 - Optional: `gh` for the PR picker, the push-notifications plugin for
   notifications.

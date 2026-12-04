@@ -3,7 +3,7 @@ import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, 
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
-import { callTaktJson, childEnv, hashKey, importTakt, stripAnsi, type HostContext } from "../../lib/host-lib.js";
+import { callTaktJson, childEnv, hashKey, importTakt, stripAnsi, taktCommand, type HostContext } from "../../lib/host-lib.js";
 import {
   FACET_TYPES,
   type CommandOutput,
@@ -17,6 +17,7 @@ import {
   type workflowsHostMethods,
 } from "./contract.js";
 import { tr } from "../../lib/lang.js";
+import { parseJsonOutput, runTaktNode } from "../update/takt-node.js";
 
 // ---------------------------------------------------------------------------
 // TAKT internals (loaded from the installed dist/; every use is guarded)
@@ -26,19 +27,9 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SCOPE = /^@[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const GITHUB_SPEC = /^github:[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*(@[A-Za-z0-9._/-]+)?$/;
 
+// The full workflow list is loaded in a child process instead (WORKFLOWS_INDEX_SCRIPT below).
 interface WorkflowResolverModule {
-  loadAllStandaloneWorkflowsWithSources(cwd: string): Map<string, { source: string; config: Obj }>;
   loadWorkflowByIdentifier(identifier: string, cwd: string): Obj | null;
-}
-interface CategoriesModule {
-  getWorkflowCategories(cwd: string): unknown;
-  buildCategorizedWorkflows(all: unknown, config: unknown, ignored: ReadonlySet<string>): { categories: CategoryNode[] };
-  resolveIgnoredWorkflows(cwd: string): Set<string>;
-}
-interface CategoryNode {
-  name: string;
-  workflows: string[];
-  children: CategoryNode[];
 }
 interface CatalogModule {
   getFacetDirs(type: string, cwd: string): Array<{ dir: string; source: string }>;
@@ -49,7 +40,6 @@ interface PathsModule {
 }
 
 const resolverModule = () => importTakt<WorkflowResolverModule>("infra/config/loaders/workflowResolver.js");
-const categoriesModule = () => importTakt<CategoriesModule>("infra/config/loaders/workflowCategories.js");
 const catalogModule = () => importTakt<CatalogModule>("features/catalog/catalogFacets.js");
 
 function globalDir(): string {
@@ -82,65 +72,84 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function flattenCategories(nodes: CategoryNode[], prefix: string[], into: Map<string, string[]>): void {
-  for (const node of nodes) {
-    const path = [...prefix, node.name];
-    for (const workflow of node.workflows) {
-      const list = into.get(workflow) ?? [];
-      list.push(path.join(" / "));
-      into.set(workflow, list);
-    }
-    flattenCategories(node.children, path, into);
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Workflows
 
-async function workflowsIndex(cwd: string, signal: AbortSignal): Promise<{ workflows: WorkflowSummary[]; limited: boolean }> {
-  try {
-    const resolver = await resolverModule();
-    const all = resolver.loadAllStandaloneWorkflowsWithSources(cwd);
-    const categories = new Map<string, string[]>();
-    try {
-      const mod = await categoriesModule();
-      const config = mod.getWorkflowCategories(cwd);
-      if (config) flattenCategories(mod.buildCategorizedWorkflows(all, config, mod.resolveIgnoredWorkflows(cwd)).categories, [], categories);
-    } catch {
-      // Categories are optional.
+/** How long TAKT may take to load every workflow (the host call allows a little more: see server.ts). */
+const WORKFLOWS_INDEX_TIMEOUT_MS = 150_000;
+
+/**
+ * Every standalone workflow with its source, description and categories, as
+ * JSON. Loading them all validates each workflow call by loading the callee
+ * again from disk; on a Windows host that takes tens of seconds, and done in
+ * the host worker it held up every other call (the inbox, other projects'
+ * status) until it finished. So it runs in a short-lived Node process.
+ */
+const WORKFLOWS_INDEX_SCRIPT = `
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const [root, cwd] = process.argv.slice(1);
+const load = (path) => import(pathToFileURL(join(root, "dist", path)).href);
+const resolver = await load("infra/config/loaders/workflowResolver.js");
+const all = resolver.loadAllStandaloneWorkflowsWithSources(cwd);
+const categories = new Map();
+try {
+  const mod = await load("infra/config/loaders/workflowCategories.js");
+  const config = mod.getWorkflowCategories(cwd);
+  const flatten = (nodes, prefix) => {
+    for (const node of nodes) {
+      const path = [...prefix, node.name];
+      for (const workflow of node.workflows) categories.set(workflow, [...(categories.get(workflow) ?? []), path.join(" / ")]);
+      flatten(node.children, path);
     }
-    const workflows: WorkflowSummary[] = [...all.entries()]
-      .map(([name, entry]) => {
-        const sub = entry.config.subworkflow as Obj | undefined;
-        return {
-          name,
-          description: text(entry.config.description),
-          source: asSource(entry.source),
-          categories: categories.get(name) ?? [],
-          callable: sub?.callable === true,
-        };
-      })
+  };
+  if (config) flatten(mod.buildCategorizedWorkflows(all, config, mod.resolveIgnoredWorkflows(cwd)).categories, []);
+} catch {
+  // Categories are optional.
+}
+const workflows = [...all.entries()].map(([name, entry]) => ({
+  name,
+  description: typeof entry.config.description === "string" ? entry.config.description : "",
+  source: entry.source,
+  categories: categories.get(name) ?? [],
+  callable: entry.config.subworkflow?.callable === true,
+}));
+process.stdout.write(JSON.stringify({ workflows }));
+`;
+
+async function workflowsIndex(cwd: string, signal: AbortSignal): Promise<{ workflows: WorkflowSummary[]; limited: boolean }> {
+  const run = await runTaktNode(WORKFLOWS_INDEX_SCRIPT, [cwd], undefined, WORKFLOWS_INDEX_TIMEOUT_MS);
+  const parsed = parseJsonOutput<{ workflows?: Array<{ name?: unknown; description?: unknown; source?: unknown; categories?: unknown; callable?: unknown }> }>(run);
+  if (run.ok && Array.isArray(parsed?.workflows)) {
+    const workflows: WorkflowSummary[] = parsed.workflows
+      .map((entry) => ({
+        name: text(entry.name),
+        description: text(entry.description),
+        source: asSource(entry.source),
+        categories: Array.isArray(entry.categories) ? entry.categories.map(String) : [],
+        callable: entry.callable === true,
+      }))
+      .filter((entry) => entry.name !== "")
       .sort((left, right) => left.name.localeCompare(right.name));
     return { workflows, limited: false };
-  } catch {
-    // Fall back to takt-mcp's list: names and descriptions only.
-    const workflows: WorkflowSummary[] = [];
-    let offset = 0;
-    for (let page = 0; page < 10; page += 1) {
-      const response = await callTaktJson<{ workflows?: Array<{ name?: string; description?: string }>; nextOffset?: number | null }>(
-        cwd,
-        "takt_list_workflows",
-        { limit: 50, offset },
-        signal,
-      );
-      for (const item of response.workflows ?? []) {
-        workflows.push({ name: String(item.name ?? ""), description: String(item.description ?? ""), source: null, categories: [], callable: false });
-      }
-      if (typeof response.nextOffset !== "number" || (response.workflows ?? []).length === 0) break;
-      offset = response.nextOffset;
-    }
-    return { workflows: workflows.filter((item) => item.name !== ""), limited: true };
   }
+  // Fall back to takt-mcp's list: names and descriptions only.
+  const workflows: WorkflowSummary[] = [];
+  let offset = 0;
+  for (let page = 0; page < 10; page += 1) {
+    const response = await callTaktJson<{ workflows?: Array<{ name?: string; description?: string }>; nextOffset?: number | null }>(
+      cwd,
+      "takt_list_workflows",
+      { limit: 50, offset },
+      signal,
+    );
+    for (const item of response.workflows ?? []) {
+      workflows.push({ name: String(item.name ?? ""), description: String(item.description ?? ""), source: null, categories: [], callable: false });
+    }
+    if (typeof response.nextOffset !== "number" || (response.workflows ?? []).length === 0) break;
+    offset = response.nextOffset;
+  }
+  return { workflows: workflows.filter((item) => item.name !== ""), limited: true };
 }
 
 function describeCondition(condition: unknown): string {
@@ -332,12 +341,15 @@ async function workflowDetail(cwd: string, name: string, signal: AbortSignal): P
 function runTakt(context: HostContext, args: string[], cwd: string, answers?: string, timeoutMs = 120_000): Promise<CommandOutput> {
   const file = join(context.experimental_paths.tempDir, `wf-${hashKey(`${args.join(" ")} ${cwd}`, 12)}-${Date.now()}.txt`);
   const fd = openSync(file, "w");
+  // On Windows the takt entry runs under this Node: the .cmd shim cannot be spawned without a shell.
+  const command = taktCommand("takt", args);
   return new Promise((resolve, reject) => {
-    const child = spawn("takt", args, {
+    const child = spawn(command.file, command.args, {
       cwd,
       env: childEnv({ TAKT_NO_TTY: "1" }),
       stdio: [answers === undefined ? "ignore" : "pipe", fd, fd],
       signal: context.signal,
+      windowsHide: true,
     });
     closeSync(fd);
     if (answers !== undefined && child.stdin) {

@@ -3,8 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
-import { childEnv, isAlive, jobStatus, runCommand, startJob, stopJob, stripAnsi, taktStep, type HostContext } from "../../lib/host-lib.js";
+import { childEnv, isAlive, jobStatus, runCommand, startJob, stopJob, stripAnsi, taktCommand, taktStep, type HostContext } from "../../lib/host-lib.js";
 import { findExecutable } from "../../lib/find-executable.mjs";
+import { processCommandLine } from "../../lib/process-command.mjs";
 import type { DaemonStatus, PrFlow, PrItem, managerHostMethods } from "./contract.js";
 import { tr } from "../../lib/lang.js";
 
@@ -20,10 +21,9 @@ function configDir(): string {
   return process.env.TAKT_CONFIG_DIR && process.env.TAKT_CONFIG_DIR !== "" ? process.env.TAKT_CONFIG_DIR : join(homedir(), ".takt");
 }
 
-function psCommand(pid: number): Promise<string> {
-  return new Promise((resolve) => {
-    execFile("ps", ["-p", String(pid), "-o", "command="], { env: childEnv(), timeout: 5000 }, (error, stdout) => resolve(error ? "" : stdout.trim()));
-  });
+/** The pid's command line ("" when it cannot be read): ps on macOS / Linux, Win32_Process on Windows. */
+async function psCommand(pid: number): Promise<string> {
+  return (await processCommandLine(pid, { env: childEnv() })) ?? "";
 }
 
 async function daemonStatus(context: HostContext): Promise<DaemonStatus> {
@@ -201,7 +201,8 @@ export function managerHostHandlers(): HostHandlersFor<typeof managerHostMethods
       return daemonStatus(context);
     },
     daemon_stop: async ({ cwd }, context) => {
-      const result = await runCommand("takt", ["daemon", "stop"], { cwd, signal: context.signal, timeoutMs: 45_000 });
+      const stop = taktCommand("takt", ["daemon", "stop"]);
+      const result = await runCommand(stop.file, stop.args, { cwd, signal: context.signal, timeoutMs: 45_000 });
       return { status: await daemonStatus(context), output: result.output.trim() };
     },
     pr_list: ({ cwd }, context) => prList(cwd, context.signal),

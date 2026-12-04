@@ -2,12 +2,16 @@ import type { RpcHandlersFor } from "../../lib/contract-kit.js";
 import type { ServerApi } from "../../lib/server-api.js";
 import type { workflowsRpcMethods } from "./contract.js";
 
+/** workflows_index waits for TAKT to load every workflow (up to 150 s in host.ts), plus a margin. */
+const WORKFLOWS_INDEX_CALL_TIMEOUT_MS = 180_000;
+
 export function workflowsRpcHandlers(api: ServerApi): RpcHandlersFor<typeof workflowsRpcMethods> {
   const { host, resolveProject, publishChanged } = api;
   return {
     workflows_index: async ({ projectId }) => {
       const project = await resolveProject(projectId);
-      return host.call("workflows_index", { cwd: project.root }, { hostId: project.hostId });
+      // Loading every workflow can take TAKT tens of seconds on Windows: allow more than the default 30 s.
+      return host.call("workflows_index", { cwd: project.root }, { hostId: project.hostId, timeoutMs: WORKFLOWS_INDEX_CALL_TIMEOUT_MS });
     },
     workflow_detail: async ({ projectId, name }) => {
       const project = await resolveProject(projectId);
