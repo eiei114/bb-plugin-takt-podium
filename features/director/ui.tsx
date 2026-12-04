@@ -33,6 +33,8 @@ export interface ProjectInfo {
   name: string;
   root: string;
   hostId: string;
+  /** The computer it is on, when it is another one (through Peers). */
+  machine?: string | null;
 }
 
 type ChatTarget = { repositoryDirectory?: string; managerId?: string; name?: string };
@@ -773,14 +775,16 @@ function useDirectorAnchor(rpc: Rpc) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     rpc.call("projects_list").then(
-      (result) => setProjects(result.projects.map(({ id, name, root, hostId: host }) => ({ id, name, root, hostId: host }))),
+      (result) => setProjects(result.projects.map(({ id, name, root, hostId: host, machine }) => ({ id, name, root, hostId: host, machine: machine ?? null }))),
       (cause) => setError(errorText(cause)),
     );
   }, [rpc]);
   const hosts = useMemo(() => {
+    // Another computer's director is that computer's (through Peers): one per computer, named after it.
     const byHost = new Map<string, ProjectInfo[]>();
-    for (const project of projects ?? []) byHost.set(project.hostId, [...(byHost.get(project.hostId) ?? []), project]);
-    return [...byHost.entries()].map(([id, list]) => ({ id, projects: list }));
+    const groupOf = (project: ProjectInfo) => (project.machine ? `machine:${project.machine}` : project.hostId);
+    for (const project of projects ?? []) byHost.set(groupOf(project), [...(byHost.get(groupOf(project)) ?? []), project]);
+    return [...byHost.entries()].map(([id, list]) => ({ id, label: list[0]?.machine ?? id, projects: list }));
   }, [projects]);
   const host = hosts.find((candidate) => candidate.id === hostId) ?? hosts[0] ?? null;
   const remembered = readStored(PROJECT_KEY);
@@ -815,7 +819,7 @@ export function DirectorPage({ embedded = false }: { embedded?: boolean } = {}) 
               value={host?.id ?? ""}
               onChange={setHostId}
               label={tr("マシン", "Machine")}
-              options={hosts.map((candidate) => ({ value: candidate.id, label: tr(`${candidate.id}（${candidate.projects.map((project) => project.name).slice(0, 3).join("、")}${candidate.projects.length > 3 ? " ほか" : ""}）`, `${candidate.id} (${candidate.projects.map((project) => project.name).slice(0, 3).join(", ")}${candidate.projects.length > 3 ? " and more" : ""})`) }))}
+              options={hosts.map((candidate) => ({ value: candidate.id, label: tr(`${candidate.label}（${candidate.projects.map((project) => project.name).slice(0, 3).join("、")}${candidate.projects.length > 3 ? " ほか" : ""}）`, `${candidate.label} (${candidate.projects.map((project) => project.name).slice(0, 3).join(", ")}${candidate.projects.length > 3 ? " and more" : ""})`) }))}
             />
           ) : null}
           <Button size="sm" variant="ghost" onClick={() => setRefreshKey((key) => key + 1)} aria-label={tr("再読み込み", "Reload")}>
@@ -833,7 +837,7 @@ export function DirectorPage({ embedded = false }: { embedded?: boolean } = {}) 
             <EmptyState>{tr("bb にプロジェクトがありません。", "bb has no projects.")}</EmptyState>
           ) : (
             <DirectorTab
-              key={anchor.hostId}
+              key={host?.id ?? anchor.hostId}
               rpc={rpc}
               projectId={anchor.id}
               projects={host?.projects ?? []}

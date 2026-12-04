@@ -50,6 +50,8 @@ type Tab = (typeof TABS)[number];
 const isTab = (value: string): value is Tab => (TABS as readonly string[]).includes(value);
 type View = "inbox" | "all" | Tab;
 const VIEW_KEY = "bb-plugin-takt.view";
+/** How often a project on another computer is read again: its changes are not told to this one. */
+const REMOTE_REFRESH_MS = 5_000;
 
 function readStoredView(): View {
   try {
@@ -152,6 +154,13 @@ function TaktPage({ subPath }: { subPath: string }) {
   useEffect(() => () => {
     if (refreshTimer.current !== null) clearTimeout(refreshTimer.current);
   }, []);
+  // A project on another computer (through Peers): its changes reach this one only by asking again.
+  const remoteShown = Boolean(projects?.find((project) => project.id === projectId)?.machine);
+  useEffect(() => {
+    if (!remoteShown) return;
+    const timer = setInterval(() => setRefreshKey((key) => key + 1), REMOTE_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [remoteShown]);
 
   const openingChat = useRef(false);
   const openChat = useCallback(
@@ -223,7 +232,7 @@ function TaktPage({ subPath }: { subPath: string }) {
                   if (!projectView) setView("tasks");
                 }}
                 label={tr("プロジェクト", "Project")}
-                options={projects.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
+                options={projects.map((candidate) => ({ value: candidate.id, label: candidate.machine ? `${candidate.name} · ${candidate.machine}` : candidate.name }))}
                 className="max-md:w-full"
               />
             ) : null}

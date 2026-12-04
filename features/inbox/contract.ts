@@ -129,7 +129,7 @@ export function inboxBadgeEntries(items: readonly InboxItem[]): InboxBadgeEntry[
 
 export const inboxRpcMethods = {
   inbox_list: {
-    input: z.object({ autoRecommend: z.boolean().optional() }).strict(),
+    input: z.object({ autoRecommend: z.boolean().optional(), /** Only this computer's own part, without other computers' (what one computer asks another). */ localOnly: z.boolean().optional() }).strict(),
     /** builtAt: when the list was read (it may come from a cache a few seconds old). */
     output: z.object({ items: z.array(inboxItemSchema), recommending: z.boolean(), errors: z.array(z.string()), builtAt: z.number().default(0) }),
   },
@@ -145,7 +145,7 @@ export const inboxRpcMethods = {
     output: actionResult,
   },
   inbox_count: {
-    input: z.object({}).strict(),
+    input: z.object({ /** Only this computer's own part, without other computers' (what one computer asks another). */ localOnly: z.boolean().optional() }).strict(),
     /**
      * oldestAt: the longest-waiting decision (not notices); failed: failure notices.
      * entries: each item (so a window can leave out the ones you just decided); builtAt: when the list was read.

@@ -92,6 +92,7 @@ function summarize(state: ProjectState, now: number): OverviewProject | null {
     id: state.project.id,
     name: state.project.name,
     root: state.project.root,
+    machine: null,
     ...counts,
     runnerRunning: snapshot.runner.running,
     runnerMode: snapshot.runner.mode,

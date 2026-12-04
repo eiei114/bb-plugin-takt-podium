@@ -33,12 +33,18 @@ not made or endorsed by the TAKT authors.
     only after TAKT's own schema accepts it, with a backup of the previous
     file.
 - Live updates while TAKT works: the page refetches when `.takt` changes.
+- **Other computers**: with the Peers plugin connecting this bb to your other
+  computers' bb, their TAKT projects show here too (as *name · computer*),
+  and the inbox, overview and badges include them. Calls go through Peers,
+  which keeps this computer's credential.
 
 ## Requirements
 
 - `takt` and `takt-mcp` (TAKT 0.78 or later) on the PATH of the machine that
   owns the project.
 - Optional: `gh` for pull request actions.
+- Optional: the Peers plugin, and TAKT Podium on the other computers, for
+  their TAKT.
 
 ## How it works
 

@@ -22,6 +22,10 @@ export function useOpenTerminal(rpc: Rpc, projectId: string) {
       const { projects } = await rpc.call("projects_list");
       const project = projects.find((candidate) => candidate.id === projectId);
       if (!project) throw new Error(tr("プロジェクトのチェックアウトが見つかりません", "Project checkout not found"));
+      // Another computer's project: its terminal opens on that computer's machine in this bb, when it joined this bb.
+      if (!project.hostId) {
+        throw new Error(tr(`${project.machine ?? "このコンピューター"} はこの bb のマシンではないため、ターミナルを開けません`, `${project.machine ?? "That computer"} is not a machine of this bb, so its terminal cannot open here`));
+      }
       const scope = { kind: "host_path" as const, hostId: project.hostId, cwd: project.root };
       const { sessions } = await sdk.terminals.list({ scope });
       const existing = sessions.find((session) => session.title === title && (session.status === "running" || session.status === "starting"));

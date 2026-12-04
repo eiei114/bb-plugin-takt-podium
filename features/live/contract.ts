@@ -132,12 +132,14 @@ export const overviewProjectSchema = z.object({
   recentFailures: z.array(z.object({ name: z.string(), status: z.string(), at: z.string() })),
   /** Set when the last refresh of this project failed; the numbers are then the last known ones. */
   error: z.string().nullable(),
+  /** The computer it is on, when it is another one (through Peers); null on this one. */
+  machine: z.string().nullable().default(null),
 });
 export type OverviewProject = z.infer<typeof overviewProjectSchema>;
 
 export const liveRpcMethods = {
   live_overview: {
-    input: z.object({ refresh: z.boolean().optional() }),
+    input: z.object({ refresh: z.boolean().optional(), /** Only this computer's own part, without other computers' (what one computer asks another). */ localOnly: z.boolean().optional() }),
     output: z.object({ projects: z.array(overviewProjectSchema), updatedAt: z.string().nullable() }),
   },
   live_tail: {

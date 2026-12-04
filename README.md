@@ -286,6 +286,31 @@ for the recommended workflow. Results live in the plugin's data directory
 (`advisor/<project>/`), with your decisions kept apart, and a task changed
 since its review is shown as unreviewed again.
 
+## Other computers (Peers)
+
+With the [Peers](https://github.com/eiei114/bb-peers) plugin connecting this
+bb to the bb on your other computers, TAKT Podium shows their TAKT too: the
+project picker lists each connected computer's projects as *name · computer*,
+and every tab of such a project (tasks, runs, manager, workflows, cleanup,
+settings) reads and acts on TAKT there. The inbox, the overview and the
+badges add each computer's part, and the director picker has one entry per
+computer. A chat (TAKT, a manager, the director, 「AIで直す」) starts as a
+thread on that computer and opens here as a Peers thread.
+
+- The other computer needs TAKT Podium as well; one without it is left out.
+  An older TAKT Podium there works too (it answers with its own projects).
+- Calls go through Peers (`peer_plugin_rpc`), which keeps this computer's
+  machine credential; TAKT Podium here only names the computer and the method.
+  Only that computer's own checkouts are shown, not projects of machines
+  joined to its bb.
+- Changes there are not pushed here: a project of another computer is read
+  again every few seconds while it is shown.
+- Opening the inbox here can start AI recommendations for questions there,
+  as opening it there does (the checkbox on the inbox).
+- TUIs (Manager tab) open in bb's terminal only when that computer also
+  joined this bb as a machine.
+- Without Peers, or with no computer connected, nothing changes.
+
 ## Layout
 
 The root files gather feature modules; each feature lives in
@@ -297,6 +322,7 @@ The root files gather feature modules; each feature lives in
 | `server.ts`, `contract.ts`, `host.ts` | bb server / shared / the project's machine | Core RPC (projects, `takt_call` to takt-mcp, `.takt` watcher, `open_chat`) and the merged contracts |
 | `lib/host-lib.ts` | the project's machine | takt-mcp client pool, one-shot commands, detached jobs, loading TAKT internals |
 | `lib/server-api.ts`, `lib/ui.tsx` | bb server / bb app | Project resolution; shared UI pieces |
+| `lib/remote.ts`, `lib/remote-rpc.ts` | bb server | Other computers' TAKT through Peers: their projects, calls for them, and their part of the inbox, overview and badges |
 | `lib/takt-icon.tsx`, `assets/icon.svg` | bb app / manifest | The plugin's icon |
 | `features/tasks/` | all three | Task actions; `bridge.ts` runs TAKT internals in a short-lived child process |
 | `features/live/` | all three | Live progress, usage, notifications, badge, overview |
