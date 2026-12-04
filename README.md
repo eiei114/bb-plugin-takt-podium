@@ -422,6 +422,10 @@ one conversation; the daemon starts when needed.
 - A goal proposal is offered as a form (register / withdraw the proposal /
   later), questions routed to a person as answer forms. `/proposal`,
   `/questions`, `/status`, `/stop`, and `/manager` in the manager chat.
+- TAKT's own commands are offered as `takt manager` completes them and go to
+  TAKT as typed: `/clear` (clear the conversation), and in the manager chat
+  `/make-goal` and `/verify` (formal specification mode only). `/go` and
+  `/tell` belong to the TAKT chat, not to these conversations.
 - A TAKT manager is per repository or per workspace (several repositories —
   ask the manager to take another repository). The conversation belongs to the
   manager, not to where the bb thread is: the manager chat talks to the manager
