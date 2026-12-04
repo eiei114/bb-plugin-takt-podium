@@ -407,6 +407,7 @@ export function OverviewTab({ rpc, onOpenProject, onCleanup }: { rpc: Rpc; onOpe
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{project.name}</span>
+                  {project.machine ? <span className="text-xs text-muted-foreground">{project.machine}</span> : null}
                   <Count label={tr("実行中", "Running")} value={project.running} tone="primary" />
                   <Count label={tr("待機", "Pending")} value={project.pending} />
                   <Count label={tr("失敗", "Failed")} value={project.failed} tone={project.recentFailures.length > 0 ? "danger" : undefined} />

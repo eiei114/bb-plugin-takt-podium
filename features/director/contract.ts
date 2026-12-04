@@ -193,7 +193,7 @@ export const directorRpcMethods = {
   director_conversations: { input: z.object({ projectId }).strict(), output: z.object({ conversations: z.array(conversationSchema) }) },
   director_answer: { input: z.object({ projectId, ...answerInput }).strict(), output: z.object({ ok: z.boolean(), message: z.string() }) },
   /** Questions waiting for a person across every manager (for the sidebar badge); cached briefly. */
-  director_inbox_count: { input: z.object({}).strict(), output: z.object({ count: z.number(), available: z.boolean() }) },
+  director_inbox_count: { input: z.object({ /** Only this computer's own part, without other computers' (what one computer asks another). */ localOnly: z.boolean().optional() }).strict(), output: z.object({ count: z.number(), available: z.boolean() }) },
   /**
    * Archived (hidden) items of the TAKT page, kept in the plugin's storage only:
    * scope "tasks:<projectId>" holds task names, "projects" holds project ids.
@@ -222,7 +222,7 @@ export const directorRpcMethods = {
     output: z.object({ threadId: z.string(), agent: z.string() }),
   },
   /** Conversations working and goals failed on the first project's machine (the TAKT Director nav badge). */
-  work_summary: { input: z.object({}).strict(), output: z.object({ working: z.number(), failed: z.number() }) },
+  work_summary: { input: z.object({ /** Only this computer's own part, without other computers' (what one computer asks another). */ localOnly: z.boolean().optional() }).strict(), output: z.object({ working: z.number(), failed: z.number() }) },
   /** The work state of each conversation on the project's machine (the sidebar). */
   director_work: { input: z.object({ projectId }).strict(), output: z.object({ conversations: z.record(z.string(), workStateSchema) }) },
   /** The work state of director / manager chat threads (thread rows); threads without one are left out. */

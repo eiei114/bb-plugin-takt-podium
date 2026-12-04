@@ -119,6 +119,17 @@ TAKT 的 director 属于一台机器的 daemon——一个 director 统领所有
 
 工作原理：项目所在机器上的一个分离任务运行已安装 TAKT 的函数（`features/advisor/worker.ts`）。调用一次 TAKT 对话模式的 provider（`initializeSession("interactive")`、`callAIWithRetry`、只读工具），结合 manager 的工作流候选（`resolveManagerWorkflowSelection`）审查队列；然后针对推荐的工作流，用 TAKT 的 `/go` 摘要提示词（`buildSummaryPrompt`）改写需要改写的任务。结果保存在插件的数据目录（`advisor/<project>/`）中，你的决定单独保存；审查后发生变化的任务会再次显示为未审查。
 
+## 其他电脑（Peers）
+
+用 [Peers](https://github.com/eiei114/bb-peers) 插件把这个 bb 和其他电脑上的 bb 连起来后，TAKT Podium 也会显示那些电脑的 TAKT：项目列表以“名称 · 电脑名”列出已连接电脑的项目，这些项目的每个标签页（任务、运行、管理器、工作流、清理、设置）都读取并操作那台电脑上的 TAKT。收件箱、总览和徽标会加上各台电脑的部分，Director 的选择中每台电脑各有一项。聊天（TAKT、管理器、Director、「AIで直す」）在那台电脑上作为线程开始，在这里作为 Peers 线程打开。
+
+- 那台电脑也需要安装 TAKT Podium；没有安装的电脑不会显示。那边是旧版本也可以（它返回自己的项目）。
+- 调用经过 Peers（`peer_plugin_rpc`），本机的机器凭据由 Peers 保管，TAKT Podium 只指定电脑和方法。只显示那台电脑自己的检出，不显示加入它的 bb 的其他机器上的项目。
+- 那边的变化不会推送过来：显示其他电脑的项目时，每隔几秒重新读取。
+- 在这里打开收件箱，可能会像在那边打开一样，为没有推荐的问题启动 AI 推荐（收件箱上的复选框）。
+- 只有当那台电脑也作为机器加入了这个 bb 时，TUI（管理器标签页）才能在 bb 的终端中打开。
+- 没有 Peers，或没有连接任何电脑时，一切照旧。
+
 ## 结构
 
 根目录文件汇集各功能模块；每个功能位于 `features/<area>/`（写法参见 `lib/contract-kit.ts`）：
@@ -129,6 +140,7 @@ TAKT 的 director 属于一台机器的 daemon——一个 director 统领所有
 | `server.ts`、`contract.ts`、`host.ts` | bb 服务器 / 共享 / 项目所在机器 | 核心 RPC（项目、对 takt-mcp 的 `takt_call`、`.takt` 监视、`open_chat`）以及合并后的契约 |
 | `lib/host-lib.ts` | 项目所在机器 | takt-mcp 客户端池、一次性命令、分离任务、加载 TAKT 内部实现 |
 | `lib/server-api.ts`、`lib/ui.tsx` | bb 服务器 / bb 应用 | 项目解析；共享 UI 组件 |
+| `lib/remote.ts`、`lib/remote-rpc.ts` | bb 服务器 | 经 Peers 的其他电脑的 TAKT：其项目、对其的调用，以及收件箱、总览和徽标中它的部分 |
 | `lib/takt-icon.tsx`、`assets/icon.svg` | bb 应用 / manifest | 插件图标 |
 | `features/tasks/` | 三处 | 任务操作；`bridge.ts` 在短生命周期的子进程中运行 TAKT 内部实现 |
 | `features/live/` | 三处 | 实时进度、用量、通知、徽标、总览 |

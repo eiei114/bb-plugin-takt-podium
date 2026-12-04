@@ -3,7 +3,9 @@
 // The TAKT page calls these RPC methods with a bb project id. Each call
 // resolves the project's default local checkout and its machine, then runs on
 // that machine's host worker (host.ts). Feature methods are declared in
-// features/<area>/contract.ts and handled in features/<area>/server.ts.
+// features/<area>/contract.ts and handled in features/<area>/server.ts. A
+// project on another computer (through the Peers plugin) goes to TAKT Podium
+// there instead (lib/remote.ts, lib/remote-rpc.ts).
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { TAKT_TOOLS } from "./contract.js";
@@ -35,15 +37,28 @@ import { updateRpcHandlers, updateSetup } from "./features/update/server.js";
 import { workflowsRpcMethods } from "./features/workflows/contract.js";
 import { workflowsRpcHandlers, workflowsSetup } from "./features/workflows/server.js";
 import { tr } from "./lib/lang.js";
+import { createRemote } from "./lib/remote.js";
+import { withRemote } from "./lib/remote-rpc.js";
 
 export { TAKT_CHANGED } from "./lib/server-api.js";
 export type { ProjectRef } from "./lib/server-api.js";
 
-const projectRefSchema = z.object({ id: z.string(), name: z.string(), root: z.string(), hostId: z.string() });
+const projectRefSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  root: z.string(),
+  /** Its machine in this bb; "" for another computer's project when that computer did not join this bb. */
+  hostId: z.string(),
+  /** The computer it is on, when it is another one (through Peers); null on this one. */
+  machine: z.string().nullable().default(null),
+});
 const projectInput = z.object({ projectId: z.string().min(1) });
 
 const coreRpcMethods = {
+  /** Every TAKT project: this computer's, then each connected computer's (through Peers). */
   projects_list: { input: z.null(), output: z.object({ projects: z.array(projectRefSchema) }) },
+  /** This computer's own projects only (what another computer asks for). */
+  projects_list_local: { input: z.null(), output: z.object({ projects: z.array(projectRefSchema) }) },
   takt_call: {
     input: projectInput.extend({ tool: z.enum(TAKT_TOOLS), args: z.record(z.string(), z.unknown()).default({}) }),
     output: z.object({ ok: z.boolean(), text: z.string() }),
@@ -104,6 +119,7 @@ export default async function plugin(bb: BbPluginApi) {
   const host = createHostClient(bb);
   const api = createServerApi(bb, host);
   const { resolveProject, listProjects, publishChanged } = api;
+  const remote = createRemote(bb);
 
   /** Watches to re-assert when a host worker restarts. Keyed by `${hostId}\0${root}`. */
   const watches = new Map<string, { hostId: string; root: string }>();
@@ -206,8 +222,13 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   // What a mutating call changed reaches the badges at once (instead of their next poll).
-  bb.rpc.register(rpcContract, withAfter(withDedupe({
-    projects_list: async () => ({ projects: (await listProjects()) satisfies ProjectRef[] }),
+  const ownProjects = async () => (await listProjects()).map((project) => ({ ...project, machine: null }) satisfies ProjectRef & { machine: null });
+  bb.rpc.register(rpcContract, withAfter(withDedupe(withRemote({
+    projects_list: async () => {
+      const [own, others] = await Promise.all([ownProjects(), remote.listProjects()]);
+      return { projects: [...own, ...others] };
+    },
+    projects_list_local: async () => ({ projects: await ownProjects() }),
     takt_call: async ({ projectId, tool, args }) => {
       const call = async () => {
         const project = await resolveProject(projectId);
@@ -239,7 +260,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...sweepRpcHandlers(api),
     ...attachRpcHandlers(api),
     ...langRpcHandlers(api),
-  }, MUTATING_RPCS), MUTATING_RPCS, () => api.invalidate("action")));
+  }, remote, MUTATING_RPCS), MUTATING_RPCS), MUTATING_RPCS, () => api.invalidate("action")));
 
   await langSetup(api);
   liveSetup(api);

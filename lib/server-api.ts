@@ -20,6 +20,8 @@ export interface ProjectRef {
   /** Absolute path of the default local checkout on `hostId`. */
   root: string;
   hostId: string;
+  /** The computer it is on, when it is another one (through Peers); null or absent on this one. */
+  machine?: string | null;
 }
 
 export function createHostClient(bb: BbPluginApi) {
