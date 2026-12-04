@@ -1,6 +1,8 @@
 // Shared host-side helpers. Runs on the machine that owns a project checkout.
 //
 // - callTakt: one long-lived `takt-mcp --tool-set all` per project root.
+// - taktCommand: how to start `takt` / `takt-mcp` without a shell (Windows
+//   runs their JavaScript entries, because the .cmd shims need one).
 // - jobs: commands started detached so they outlive this worker (takt run,
 //   takt merge, npm install…); record and log live in the plugin data dir.
 // - runCommand / runCommandToFile: one-shot commands with captured output.
@@ -14,7 +16,7 @@ import { experimental_sanitizeInheritedChildProcessEnv, type ExperimentalHostRpc
 import type { hostSignals } from "../contract.js";
 import packageJson from "../package.json";
 import { findTaktPackage } from "./find-executable.mjs";
-import { npmEntry, startLauncher, stopTree, taktEntry } from "./job-windows.mjs";
+import { npmEntry, startLauncher, stopTree, taktBinEntry, taktEntry } from "./job-windows.mjs";
 
 export type HostContext = ExperimentalHostRpcContext<typeof hostSignals>;
 
@@ -112,7 +114,8 @@ function mcpRequest(server: McpServer, method: string, params: unknown, signal?:
 }
 
 function startMcp(cwd: string): McpServer {
-  const child = spawn("takt-mcp", ["--tool-set", "all"], { cwd, env: childEnv(), stdio: ["pipe", "pipe", "pipe"] });
+  const command = taktCommand("takt-mcp", ["--tool-set", "all"]);
+  const child = spawn(command.file, command.args, { cwd, env: childEnv(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   const server: McpServer = { child, ready: Promise.resolve(), pending: new Map(), nextId: 1, idleTimer: undefined, stderr: "" };
   let buffer = "";
   child.stdout.setEncoding("utf8");
@@ -163,11 +166,36 @@ function startMcp(cwd: string): McpServer {
   return server;
 }
 
+/**
+ * Wait for a takt-mcp to finish starting, or for `signal`. Starting takes a
+ * while (around ten seconds on a cold Windows host), and a caller with a time
+ * budget must get its answer before the host call's own deadline. The server
+ * keeps starting in the pool, so the next call finds it ready.
+ */
+function untilReady(server: McpServer, signal?: AbortSignal): Promise<void> {
+  if (!signal) return server.ready;
+  if (signal.aborted) return Promise.reject(new Error("cancelled"));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new Error("cancelled"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    server.ready.then(
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+}
+
 /** Call a takt-mcp tool for a project root. The caller checks the tool against its allow list. */
 export async function callTakt(cwd: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal) {
   const server = mcpServers.get(cwd) ?? startMcp(cwd);
   scheduleIdleClose(cwd, server);
-  await server.ready;
+  await untilReady(server, signal);
   const result = (await mcpRequest(server, "tools/call", { name: tool, arguments: { ...args, cwd } }, signal)) as {
     isError?: boolean;
     content?: Array<{ type: string; text?: string }>;
@@ -202,6 +230,7 @@ export function runCommand(
       cwd: options.cwd,
       env: childEnv({ TAKT_NO_TTY: "1", ...(options.env ?? {}) }),
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
       ...(options.signal ? { signal: options.signal } : {}),
     });
     let output = "";
@@ -239,6 +268,7 @@ export function runCommandToFile(
       cwd: options.cwd,
       env: childEnv({ TAKT_NO_TTY: "1", ...(options.env ?? {}) }),
       stdio: ["ignore", fd, "ignore"],
+      windowsHide: true,
       ...(options.signal ? { signal: options.signal } : {}),
     });
     closeSync(fd);
@@ -450,6 +480,22 @@ export function stopJob(context: HostContext, kind: string, key: string, signal:
  */
 export function findTaktRoot(): string | null {
   return findTaktPackage("dist", { command: "takt" });
+}
+
+/**
+ * How to start one of TAKT's commands (`takt`, `takt-mcp`) without a shell.
+ *
+ * macOS and Linux: the command name, found on PATH as before. Windows: npm
+ * installs these as .cmd shims, which Node cannot spawn without a shell (a bare
+ * `takt-mcp` fails with ENOENT), so the command's JavaScript entry from the
+ * TAKT package runs with this Node, the same way Windows jobs run takt. With
+ * no TAKT package found, the bare name is kept (a mise .exe shim still runs).
+ */
+export function taktCommand(name: "takt" | "takt-mcp", args: string[]): { file: string; args: string[] } {
+  if (process.platform !== "win32") return { file: name, args };
+  const root = findTaktRoot();
+  const entry = root ? taktBinEntry(root, name) : null;
+  return entry ? { file: process.execPath, args: [entry, ...args] } : { file: name, args };
 }
 
 export function installedTaktVersion(root = findTaktRoot()): string | null {

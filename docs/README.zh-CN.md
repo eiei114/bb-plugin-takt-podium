@@ -18,7 +18,7 @@
 
 - bb 0.50 或更高版本。
 - 项目所在机器的 PATH 中有 `takt` 和 `takt-mcp`（TAKT 0.78 或更高版本）。插件会在那台机器上运行它们。
-- 支持 Windows / macOS / Linux。`takt` 和 `takt-acp` 由插件自己查找（PATH 与 Windows 的 `PATHEXT`、npm 全局布局、mise shim，或 `TAKT_ROOT`），不经过 shell，因此 Windows 不需要 `/bin/sh`。耗时作业（`takt run` / `takt watch`、`takt merge`、`takt install`、npm 安装）在 Windows 上由一个小型 Node 启动器直接运行，而不是 shell 脚本；停止会结束作业的整个进程树，`takt` 以及它启动的任务都会一起停止。Windows 没有 SIGINT，所以被停止的作业不会自己完成收尾。
+- 支持 Windows / macOS / Linux。`takt` 和 `takt-acp` 由插件自己查找（PATH 与 Windows 的 `PATHEXT`、npm 全局布局、mise shim，或 `TAKT_ROOT`），不经过 shell，因此 Windows 不需要 `/bin/sh`。耗时作业（`takt run` / `takt watch`、`takt merge`、`takt install`、npm 安装）在 Windows 上由一个小型 Node 启动器直接运行，而不是 shell 脚本；停止会结束作业的整个进程树，`takt` 以及它启动的任务都会一起停止。Windows 没有 SIGINT，所以被停止的作业不会自己完成收尾。`takt` 和 `takt-mcp` 在 Windows 上是 npm 的 `.cmd` shim，不经过 shell 无法启动，所以插件用 Node 直接运行它们的 JavaScript 入口（只用 npm 安装即可，不需要 mise）；进程的命令行（谁持有 daemon 或项目的运行锁）从 Win32_Process 读取，而不是 `ps`。在 Windows 上 TAKT 加载全部 workflow 可能需要几十秒，因此“工作流”标签页在单独的进程中加载列表，并使用更长的时限。
 - 聊天功能：需要把 TAKT 注册为 bb 的 ACP 代理（见下文）。
 - 可选：`gh`（用于选择 PR），push-notifications 插件（用于通知）。
 

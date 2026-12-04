@@ -18,7 +18,7 @@
 
 - bb 0.50 以降
 - プロジェクトのあるマシンの PATH に `takt` と `takt-mcp`（TAKT 0.78 以降）。プラグインはそのマシンでこれらを実行します。
-- Windows / macOS / Linux。`takt` と `takt-acp` はプラグイン自身が探します（PATH と Windows の `PATHEXT`、npm のグローバルな配置、mise の shim、または `TAKT_ROOT`）。シェルを使わないため、Windows に `/bin/sh` は要りません。時間のかかるジョブ（`takt run` / `takt watch`、`takt merge`、`takt install`、npm のインストール）は、Windows ではシェルスクリプトの代わりに小さな Node のランチャーから直接実行します。停止するとジョブのプロセスツリーごと止まるので、`takt` とそれが起動したタスクも残りません。Windows には SIGINT がないため、止めたジョブは自分で後片付けをせずに終わります。
+- Windows / macOS / Linux。`takt` と `takt-acp` はプラグイン自身が探します（PATH と Windows の `PATHEXT`、npm のグローバルな配置、mise の shim、または `TAKT_ROOT`）。シェルを使わないため、Windows に `/bin/sh` は要りません。時間のかかるジョブ（`takt run` / `takt watch`、`takt merge`、`takt install`、npm のインストール）は、Windows ではシェルスクリプトの代わりに小さな Node のランチャーから直接実行します。停止するとジョブのプロセスツリーごと止まるので、`takt` とそれが起動したタスクも残りません。Windows には SIGINT がないため、止めたジョブは自分で後片付けをせずに終わります。`takt` と `takt-mcp` は Windows では npm の `.cmd` shim で、シェルなしでは起動できないため、プラグインはそれぞれの JavaScript の入口を Node で直接実行します（npm だけで入れた環境で動き、mise は要りません）。プロセスのコマンドライン（daemon やプロジェクトの実行ロックを誰が持っているか）は `ps` ではなく Win32_Process から読みます。Windows では TAKT がすべての workflow を読み込むのに数十秒かかることがあるため、ワークフロータブは一覧を別のプロセスで、長めの制限時間で読み込みます。
 - チャットで使う場合: TAKT を bb の ACP エージェントとして登録すること（後述）
 - 任意: PR を選ぶ機能に `gh`、通知に push-notifications プラグイン
 

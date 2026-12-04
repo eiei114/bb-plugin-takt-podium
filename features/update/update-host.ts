@@ -2,9 +2,11 @@
 // update / rollback job. Nothing here installs anything until update_start.
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { tr } from "../../lib/lang.js";
+import { findExecutable, findExecutables, isMiseShim } from "../../lib/find-executable.mjs";
+import { npmEntry, taktEntry } from "../../lib/job-windows.mjs";
 import {
   callTaktJson,
   childEnv,
@@ -16,6 +18,7 @@ import {
   npmStep,
   runCommand,
   startJob,
+  taktCommand,
   taktStep,
   taktStepAt,
   type HostContext,
@@ -29,6 +32,12 @@ const UPDATE_KEY = "global";
 const SDK_KIND = "takt-sdk";
 const CHECK_TTL_MS = 6 * 3600_000;
 const COMMANDS = ["takt", "takt-mcp", "takt-acp"] as const;
+/**
+ * Windows lays installs out differently: PATH is ";"-separated, npm's global
+ * prefix is itself on PATH (takt.cmd next to node_modules\takt), its commands
+ * are .cmd shims, and a mise shim is a launcher rather than a link to mise.
+ */
+const WINDOWS = process.platform === "win32";
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -79,11 +88,21 @@ async function fetchText(url: string, accept?: string): Promise<string> {
 // Installs on PATH
 
 function pathDirs(): string[] {
-  return (childEnv().PATH ?? "").split(":").filter((dir) => dir !== "");
+  return (childEnv().PATH ?? "").split(delimiter).filter((dir) => dir !== "");
+}
+
+/** Where `command` is in each PATH directory: the bare name on macOS / Linux, the first PATHEXT match (takt.cmd…) on Windows. */
+function commandHits(command: string): string[] {
+  return WINDOWS ? findExecutables(command, childEnv()) : pathDirs().map((dir) => join(dir, command));
 }
 
 function packageRootOf(file: string): string | null {
   let dir = dirname(file);
+  // npm's global layout on Windows: the .cmd shim sits next to node_modules\takt, not inside it.
+  if (WINDOWS) {
+    const beside = join(dir, "node_modules", "takt");
+    if (readJson<{ name?: string }>(join(beside, "package.json"))?.name === "takt") return beside;
+  }
   for (let depth = 0; depth < 8 && dir !== dirname(dir); depth += 1) {
     const manifest = join(dir, "package.json");
     if (existsSync(manifest)) {
@@ -101,8 +120,8 @@ function versionOf(root: string): string | null {
 
 function viaOf(root: string | null, realPath: string | null): TaktInstall["via"] {
   const text = root ?? realPath ?? "";
-  if (/\/mise\//.test(text)) return "mise";
-  if (root && /node_modules\/takt$/.test(root)) return "npm";
+  if (/[\\/]mise[\\/]/.test(text)) return "mise";
+  if (root && /node_modules[\\/]takt$/.test(root)) return "npm";
   return "other";
 }
 
@@ -111,8 +130,7 @@ async function scanInstalls(cwd: string): Promise<TaktInstall[]> {
   const seenFirst = new Set<string>();
   const seenRoots = new Set<string>();
   for (const command of [...COMMANDS, "takt-acp-bb"]) {
-    for (const dir of pathDirs()) {
-      const path = join(dir, command);
+    for (const path of commandHits(command)) {
       let realPath: string | null = null;
       try {
         if (!statSync(path).isFile()) continue;
@@ -129,15 +147,17 @@ async function scanInstalls(cwd: string): Promise<TaktInstall[]> {
       let root: string | null = null;
       let note: string | null = null;
       let shim = false;
-      if (/\/mise\/shims\//.test(path) || basename(realPath) === "mise") {
+      if (isMiseShim(path) || basename(realPath) === "mise") {
         shim = true;
-        // `mise which` only reports; it does not install anything.
-        const which = await runCommand(realPath, ["which", command], { cwd, timeoutMs: 8_000 }).catch(() => null);
-        const found = which?.output.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("/")).at(-1);
+        // `mise which` only reports; it does not install anything. A POSIX shim is a link to mise
+        // itself; a Windows shim is a launcher that would run the tool, so mise comes from PATH there.
+        const mise = WINDOWS ? findExecutable("mise", childEnv()) : realPath;
+        const which = mise ? await runCommand(mise, ["which", command], { cwd, timeoutMs: 8_000 }).catch(() => null) : null;
+        const found = which?.output.split("\n").map((line) => line.trim()).filter((line) => isAbsolute(line)).at(-1);
         if (which && which.exitCode === 0 && found) {
           try {
             // npm's .bin entries are wrapper scripts; the package sits next to .bin.
-            const modules = /^(.*\/node_modules)\/\.bin\//.exec(found)?.[1];
+            const modules = /^(.*[\\/]node_modules)[\\/]\.bin[\\/]/.exec(found)?.[1];
             root = modules ? packageRootOf(join(realpathSync(join(modules, "takt")), "x")) : packageRootOf(realpathSync(found));
           } catch {
             root = null;
@@ -154,8 +174,9 @@ async function scanInstalls(cwd: string): Promise<TaktInstall[]> {
     }
   }
   // npm global folders next to PATH entries that no command points at (left-over copies).
+  // POSIX: <prefix>/bin is on PATH and the package is in <prefix>/lib/node_modules; Windows: <prefix> itself is on PATH.
   for (const dir of pathDirs()) {
-    const root = join(dirname(dir), "lib", "node_modules", "takt");
+    const root = WINDOWS ? join(dir, "node_modules", "takt") : join(dirname(dir), "lib", "node_modules", "takt");
     let real: string;
     try {
       real = realpathSync(root);
@@ -218,28 +239,43 @@ interface NpmInfo {
   error: string | null;
 }
 
-async function npmInfo(root: string | null): Promise<NpmInfo> {
-  const prefix = root ? (/^(.*)\/lib\/node_modules\/takt$/.exec(root)?.[1] ?? null) : null;
-  if (!prefix) return { prefix: null, path: null, version: null, error: null };
-  const owner = join(prefix, "bin", "npm");
-  let path: string | null = existsSync(owner) ? owner : null;
-  if (!path) {
-    for (const dir of pathDirs()) {
-      if (existsSync(join(dir, "npm"))) {
-        path = join(dir, "npm");
-        break;
-      }
-    }
+/** The npm global prefix that owns the TAKT package at `root`, or null (a mise install, a development link…). */
+function npmPrefixOf(root: string): string | null {
+  if (!WINDOWS) return /^(.*)\/lib\/node_modules\/takt$/.exec(root)?.[1] ?? null;
+  // Windows: <prefix>\node_modules\takt, with npm's takt.cmd shim in <prefix> itself.
+  const prefix = /^(.*)[\\/]node_modules[\\/]takt$/i.exec(root)?.[1] ?? null;
+  return prefix !== null && existsSync(join(prefix, "takt.cmd")) ? prefix : null;
+}
+
+/** npm for a prefix: its bin/npm (or the one on PATH) on macOS / Linux; on Windows npm's JavaScript entry, run with this Node. */
+function npmPath(prefix: string): string | null {
+  if (WINDOWS) {
+    const entry = npmEntry(prefix);
+    return existsSync(entry) ? entry : null;
   }
+  const owner = join(prefix, "bin", "npm");
+  if (existsSync(owner)) return owner;
+  for (const dir of pathDirs()) {
+    if (existsSync(join(dir, "npm"))) return join(dir, "npm");
+  }
+  return null;
+}
+
+async function npmInfo(root: string | null): Promise<NpmInfo> {
+  const prefix = root ? npmPrefixOf(root) : null;
+  if (!prefix) return { prefix: null, path: null, version: null, error: null };
+  const path = npmPath(prefix);
   if (!path) return { prefix, path: null, version: null, error: tr("npm が見つかりません", "npm not found") };
-  const result = await runCommand(path, ["--version"], { timeoutMs: 15_000 }).catch((error: unknown) => ({ exitCode: 1, output: errorMessage(error) }));
+  // npm's own shims are scripts on Windows, so its entry runs with this Node there (as in the update job).
+  const run = WINDOWS ? runCommand(process.execPath, [path, "--version"], { timeoutMs: 15_000 }) : runCommand(path, ["--version"], { timeoutMs: 15_000 });
+  const result = await run.catch((error: unknown) => ({ exitCode: 1, output: errorMessage(error) }));
   if (result.exitCode !== 0) return { prefix, path, version: null, error: tr(`npm を実行できません: ${result.output.trim().split("\n").at(-1) ?? ""}`, `Cannot run npm: ${result.output.trim().split("\n").at(-1) ?? ""}`) };
   return { prefix, path, version: result.output.trim().split("\n").at(-1) ?? null, error: null };
 }
 
 function prefixWritable(prefix: string): boolean {
   try {
-    accessSync(join(prefix, "lib", "node_modules"), constants.W_OK);
+    accessSync(WINDOWS ? join(prefix, "node_modules") : join(prefix, "lib", "node_modules"), constants.W_OK);
     return true;
   } catch {
     return false;
@@ -543,14 +579,24 @@ async function selfCheck(agent = "takt-acp-bb"): Promise<UpdateCheckResult> {
   }
 }
 
+/** `takt --version` of the TAKT under an npm prefix (the one just updated), else of the installed TAKT. */
+function versionCommand(prefix: string | null): { file: string; args: string[] } {
+  if (!WINDOWS) {
+    const binary = prefix && existsSync(join(prefix, "bin", "takt")) ? join(prefix, "bin", "takt") : "takt";
+    return { file: binary, args: ["--version"] };
+  }
+  const root = prefix ? join(prefix, "node_modules", "takt") : null;
+  return root && existsSync(join(root, "package.json")) ? { file: process.execPath, args: [taktEntry(root), "--version"] } : taktCommand("takt", ["--version"]);
+}
+
 async function runChecks(cwd: string, to: string, prefix: string | null): Promise<UpdateCheckResult[]> {
   const checks: UpdateCheckResult[] = [];
   const root = findTaktRoot();
   const installed = installedTaktVersion(root);
 
   // takt --version from the install that was just changed.
-  const binary = prefix && existsSync(join(prefix, "bin", "takt")) ? join(prefix, "bin", "takt") : "takt";
-  const versionRun = await runCommand(binary, ["--version"], { timeoutMs: 30_000 }).catch((cause: unknown) => ({ exitCode: -1, output: errorMessage(cause) }));
+  const version = versionCommand(prefix);
+  const versionRun = await runCommand(version.file, version.args, { timeoutMs: 30_000 }).catch((cause: unknown) => ({ exitCode: -1, output: errorMessage(cause) }));
   const reported = versionRun.output.trim().split("\n").at(-1) ?? "";
   checks.push({
     id: "version",

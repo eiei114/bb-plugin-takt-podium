@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
-import { findTaktRoot, isAlive, jobStatus, nodeStep, runCommand, runCommandToFile, startJob, stopJob, taktStep, type HostContext } from "../../lib/host-lib.js";
+import { findTaktRoot, isAlive, jobStatus, nodeStep, runCommand, runCommandToFile, startJob, stopJob, taktCommand, taktStep, type HostContext } from "../../lib/host-lib.js";
+import { processCommandLine, slashed } from "../../lib/process-command.mjs";
 import { BRIDGE_SOURCE, bridgeEnv, parseBridgeOutput, runBridge } from "./bridge.js";
 import type { DiffFiles, PrPreview, RequeueOptions, TaskBranch, TaskJob, TaskOrder, TaskResult, tasksHostMethods } from "./contract.js";
 import { tr } from "../../lib/lang.js";
@@ -67,7 +67,7 @@ function safeRunDir(base: string, runSlug: string): string | null {
 }
 
 /** The live holder of TAKT's project execution lock, if any (TAKT allows one run / watch per project). */
-function executionLock(cwd: string): { kind: string; pid: number; holder: "daemon" | "run" | "watch" | "other"; command: string | null } | null {
+async function executionLock(cwd: string): Promise<{ kind: string; pid: number; holder: "daemon" | "run" | "watch" | "other"; command: string | null } | null> {
   const directory = join(cwd, ".takt", "execution.lock");
   let names: string[] = [];
   try {
@@ -76,20 +76,19 @@ function executionLock(cwd: string): { kind: string; pid: number; holder: "daemo
     return null;
   }
   for (const name of names) {
+    let owner: { pid?: unknown; kind?: unknown };
     try {
-      const owner = JSON.parse(readFileSync(join(directory, name), "utf8")) as { pid?: unknown; kind?: unknown };
-      if (typeof owner.pid !== "number" || !isAlive(owner.pid)) continue;
-      let command: string | null = null;
-      try {
-        command = execFileSync("ps", ["-o", "command=", "-p", String(owner.pid)], { encoding: "utf8", timeout: 5_000 }).trim() || null;
-      } catch {
-        command = null;
-      }
-      const holder = command?.includes("worker-pool") || command?.includes("/app/daemon") ? "daemon" : command && /\bwatch\b/.test(command) ? "watch" : command && /\brun\b/.test(command) ? "run" : "other";
-      return { kind: String(owner.kind ?? "run"), pid: owner.pid, holder, command };
+      owner = JSON.parse(readFileSync(join(directory, name), "utf8")) as typeof owner;
     } catch {
       // A record being written: not a holder yet.
+      continue;
     }
+    if (typeof owner.pid !== "number" || !isAlive(owner.pid)) continue;
+    // ps on macOS / Linux, Win32_Process on Windows; "/" separators either way for the checks below.
+    const command = await processCommandLine(owner.pid);
+    const path = command === null ? "" : slashed(command);
+    const holder = path.includes("worker-pool") || path.includes("/app/daemon") ? "daemon" : command && /\bwatch\b/.test(command) ? "watch" : command && /\brun\b/.test(command) ? "run" : "other";
+    return { kind: String(owner.kind ?? "run"), pid: owner.pid, holder, command };
   }
   return null;
 }
@@ -97,20 +96,21 @@ function executionLock(cwd: string): { kind: string; pid: number; holder: "daemo
 const lockHolder = (holder: string): string => ({ daemon: tr("TAKT の daemon（worker）", "TAKT daemon (worker)"), run: tr("別の takt run", "another takt run"), watch: tr("別の takt watch", "another takt watch"), other: tr("別の TAKT のプロセス", "another TAKT process") })[holder] ?? holder;
 
 /** The runner's state, with the lock holder when it is not this runner. */
-function runnerState(context: HostContext, cwd: string) {
+async function runnerState(context: HostContext, cwd: string) {
   const status = jobStatus(context, RUNNER_KIND, cwd);
-  const lock = executionLock(cwd);
-  return { ...status, lock: lock && !status.running ? lock : null };
+  // Only a lock someone else holds is shown, so the holder is looked up only then.
+  const lock = status.running ? null : await executionLock(cwd);
+  return { ...status, lock };
 }
 
 export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
   return {
     runner_status: ({ cwd }, context) => runnerState(context, cwd),
-    runner_start: ({ cwd, mode, ignoreExceed }, context) => {
+    runner_start: async ({ cwd, mode, ignoreExceed }, context) => {
       // TAKT runs one run / watch per project: say who holds it instead of starting one that exits at once.
       const current = jobStatus(context, RUNNER_KIND, cwd);
       if (current.running) return runnerState(context, cwd);
-      const lock = executionLock(cwd);
+      const lock = await executionLock(cwd);
       if (lock) {
         throw new Error(
           tr(
@@ -132,14 +132,14 @@ export function tasksHostHandlers(): HostHandlersFor<typeof tasksHostMethods> {
       });
       return runnerState(context, cwd);
     },
-    runner_stop: ({ cwd }, context) => ({ ...stopJob(context, RUNNER_KIND, cwd), lock: executionLock(cwd) }),
-    list_action: ({ cwd, action, branch }, context) =>
-      runCommand("takt", ["list", "--non-interactive", "--action", action, "--branch", branch, ...(action === "delete" ? ["--yes"] : [])], {
-        cwd,
-        signal: context.signal,
-      }),
+    runner_stop: async ({ cwd }, context) => ({ ...stopJob(context, RUNNER_KIND, cwd), lock: await executionLock(cwd) }),
+    list_action: ({ cwd, action, branch }, context) => {
+      const list = taktCommand("takt", ["list", "--non-interactive", "--action", action, "--branch", branch, ...(action === "delete" ? ["--yes"] : [])]);
+      return runCommand(list.file, list.args, { cwd, signal: context.signal });
+    },
     task_branches: async ({ cwd }, context) => {
-      const { stdout } = await runCommandToFile(context, "takt", ["list", "--non-interactive", "--format", "json"], { cwd, signal: context.signal });
+      const list = taktCommand("takt", ["list", "--non-interactive", "--format", "json"]);
+      const { stdout } = await runCommandToFile(context, list.file, list.args, { cwd, signal: context.signal });
       const text = stdout.trim();
       if (text === "") return { tasks: [] };
       const parsed = JSON.parse(text) as { tasks?: Array<Record<string, unknown>> };
