@@ -14,6 +14,7 @@ import { settingsHostHandlers } from "./features/settings/host.js";
 import { sweepHostHandlers } from "./features/sweep/host.js";
 import { tasksHostHandlers } from "./features/tasks/host.js";
 import { updateHostHandlers } from "./features/update/host.js";
+import { onboardingHostHandlers } from "./features/onboarding/host.js";
 import { advisorHostHandlers } from "./features/advisor/host.js";
 import { attachHostHandlers } from "./features/attach/host.js";
 import { directorHostHandlers } from "./features/director/host.js";
@@ -70,6 +71,7 @@ export default experimental_defineHostEntry({
     ...workflowsHostHandlers(),
     ...managerHostHandlers(),
     ...updateHostHandlers(),
+    ...onboardingHostHandlers(),
     ...advisorHostHandlers(),
     ...directorHostHandlers(),
     ...inboxHostHandlers(),

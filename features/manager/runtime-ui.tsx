@@ -18,7 +18,8 @@ export function useOpenTerminal(rpc: Rpc, projectId: string) {
   const sdk = useSdk();
   const navigate = useBbNavigate();
   return useCallback(
-    async (title: string, argv: string[]) => {
+    /** `start`: a command line without a shell (argv), a line for the shell ({ command }), or the shell itself ("shell"). */
+    async (title: string, start: string[] | { command: string } | "shell") => {
       const { projects } = await rpc.call("projects_list");
       const project = projects.find((candidate) => candidate.id === projectId);
       if (!project) throw new Error(tr("プロジェクトのチェックアウトが見つかりません", "Project checkout not found"));
@@ -29,7 +30,7 @@ export function useOpenTerminal(rpc: Rpc, projectId: string) {
       const scope = { kind: "host_path" as const, hostId: project.hostId, cwd: project.root };
       const { sessions } = await sdk.terminals.list({ scope });
       const existing = sessions.find((session) => session.title === title && (session.status === "running" || session.status === "starting"));
-      const terminalId = existing?.id ?? (await sdk.terminals.create({ cols: 120, rows: 32, scope, start: { mode: "argv", argv }, title })).id;
+      const terminalId = existing?.id ?? (await sdk.terminals.create({ cols: 120, rows: 32, scope, start: start === "shell" ? { mode: "shell" as const } : Array.isArray(start) ? { mode: "argv" as const, argv: start } : { mode: "command" as const, command: start.command }, title })).id;
       const opened = await navigate.experimental_openTerminal({ terminalId });
       if (!opened) throw new Error(tr("ターミナルを開けませんでした", "Could not open the terminal"));
     },

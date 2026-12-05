@@ -16,6 +16,7 @@ import { SettingsTab } from "./features/settings/ui";
 import { OverviewTab, useTaktBadge } from "./features/live/ui";
 import { WorkflowsTab } from "./features/workflows/ui";
 import { SweepTab } from "./features/sweep/ui";
+import { machineReady, OnboardingTab, SetupBanner, useOnboarding } from "./features/onboarding/ui";
 import { DirectorPage } from "./features/director/ui";
 import { InboxPage, useInboxBadge } from "./features/inbox/ui";
 import { ThreadRowWork, useDirectorWorkBadge, useThreadRowWork } from "./features/director/work-ui";
@@ -42,10 +43,11 @@ function storeProject(projectId: string): void {
 }
 
 // The one TAKT entry: 受信箱 and 全体 (the director and every project) span
-// projects; タスク / マネージャー / ワークフロー / お掃除 / 設定 belong to the chosen one.
+// projects; タスク / マネージャー / ワークフロー / お掃除 / 設定 belong to the chosen one, and
+// はじめに (onboarding) shows first among them while TAKT is not ready there.
 // Paths: …/takt/inbox, …/takt/all, …/takt/<projectId>/<tab>. Chat threads are
 // bb's own threads, in its thread list.
-const TABS = ["tasks", "manager", "workflows", "sweep", "settings"] as const;
+const TABS = ["setup", "tasks", "manager", "workflows", "sweep", "settings"] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (value: string): value is Tab => (TABS as readonly string[]).includes(value);
 type View = "inbox" | "all" | Tab;
@@ -183,6 +185,22 @@ function TaktPage({ subPath }: { subPath: string }) {
   );
 
   const project = projects?.find((candidate) => candidate.id === projectId) ?? null;
+  // Onboarding: whether TAKT is ready on the project's machine and in the project.
+  const onboarding = useOnboarding(rpc, projectId);
+  const setupStatus = onboarding.status;
+  const showSetupTab = view === "setup" || (setupStatus !== null && !setupStatus.ready);
+  // A machine without TAKT or its first-run setup: open はじめに once per project, unless the
+  // page was opened by a link to a tab. (The address is rewritten to …/<project>/<tab> right
+  // after the page shows, so whether a link asked is read once, when the page opens.)
+  const autoSetup = useRef<string | null>(null);
+  const openedByLink = useRef(Boolean(linkedProject && second));
+  useEffect(() => {
+    if (!setupStatus || !projectId || autoSetup.current === projectId) return;
+    autoSetup.current = projectId;
+    const linked = openedByLink.current;
+    openedByLink.current = false;
+    if (!machineReady(setupStatus) && projectView && !linked) setView("setup");
+  }, [setupStatus, projectId, projectView]);
 
   return (
     <div key={lang} className={cn("h-full min-h-0 flex-1 overflow-y-auto", MOBILE_PAGE_CLASS)}>
@@ -239,6 +257,7 @@ function TaktPage({ subPath }: { subPath: string }) {
             <div ref={projectTabsRef} role="tablist" aria-label={tr("プロジェクト", "Project")} className={cn("flex min-w-0 max-md:w-full", SIDEWAYS_SCROLL_CLASS)}>
               {(
                 [
+                  ...(showSetupTab ? ([["setup", tr("はじめに", "Get started")]] as const) : []),
                   ["tasks", tr("タスク", "Tasks")],
                   ["manager", tr("マネージャー", "Manager")],
                   ["workflows", tr("ワークフロー", "Workflows")],
@@ -294,6 +313,7 @@ function TaktPage({ subPath }: { subPath: string }) {
         ) : null}
 
         <ErrorLine error={error} />
+        {projectView && view !== "setup" && setupStatus ? <SetupBanner status={setupStatus} onOpen={() => setTab("setup")} /> : null}
 
         <div className="mt-4">
           {view === "inbox" ? (
@@ -321,6 +341,18 @@ function TaktPage({ subPath }: { subPath: string }) {
             <EmptyState>{tr("プロジェクトを読み込み中…", "Loading projects…")}</EmptyState>
           ) : !projectId ? (
             <EmptyState>{tr("bb にプロジェクトがありません。", "There are no projects in bb.")}</EmptyState>
+          ) : tab === "setup" ? (
+            <OnboardingTab
+              key={projectId}
+              rpc={rpc}
+              projectId={projectId}
+              onChanged={() => {
+                onboarding.reload();
+                setRefreshKey((key) => key + 1);
+              }}
+              onChat={openChat}
+              onOpenTab={setTab}
+            />
           ) : tab === "tasks" ? (
             <TasksTab key={projectId} rpc={rpc} projectId={projectId} refreshKey={refreshKey} onChat={openChat} newTaskWorkflow={newTaskWorkflow} cleanupKey={cleanupKey} />
           ) : tab === "manager" ? (
@@ -339,7 +371,7 @@ function TaktPage({ subPath }: { subPath: string }) {
           ) : tab === "sweep" ? (
             <SweepTab key={projectId} rpc={rpc} projectId={projectId} />
           ) : (
-            <SettingsTab key={projectId} rpc={rpc} projectId={projectId} />
+            <SettingsTab key={projectId} rpc={rpc} projectId={projectId} onOpenSetup={() => setTab("setup")} />
           )}
         </div>
       </div>

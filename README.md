@@ -31,7 +31,8 @@ parentheses, so you can find it on either screen.
 
 - bb 0.50 or later.
 - `takt` and `takt-mcp` on the PATH of the machine that owns the project
-  (TAKT 0.78 or later). The plugin runs them there.
+  (TAKT 0.78 or later). The plugin runs them there. Without them, or without
+  TAKT's first-run setup, the page opens Get started (below).
 - Windows, macOS or Linux. The plugin finds `takt` and `takt-acp` itself —
   PATH (with `PATHEXT` on Windows), npm's global layout, mise shims, or
   `TAKT_ROOT` — without a shell, so a Windows host needs no `/bin/sh`. Long
@@ -83,6 +84,7 @@ thread list.
 
 | Tab | What it does |
 |---|---|
+| Get started (はじめに) | Shown first while TAKT is not ready on the project's machine or in the project (and from Settings). Step by step: TAKT itself (`npm install -g takt` in a bb terminal; too old → Settings → Update), TAKT's first-run setup — the language, provider and model it asks on a terminal, which never happens through the plugin (no TTY) — as a form writing `~/.takt/config.yaml` and runtime.yaml's default profile, the provider's managed SDK (`takt install <sdk>`) or CLI, signing in (a terminal, or a first TAKT chat to check), `.takt/` and git in the project, and a first task. A machine without TAKT or its setup opens this view by itself. |
 | Inbox (受信箱) | Every decision TAKT waits on you for, across projects (below). |
 | Overview (全体) | The director (status, every manager with its work state, delegations and notifications; below) and every bb project that uses TAKT, sorted by what needs attention. |
 | Tasks (タスク) | Task list and detail: steps, reports, logs, live progress of a running step, tokens and cost, failure reason. Per-status actions as in `takt list`: stop, mark failed, requeue from a chosen step, instruct, edit a pending instruction, diff, try merge, merge from root, pull, merge, create PR, delete; open the task's worktree in a bb thread (Claude Code, Codex, Pi or TAKT). New tasks with workflow, worktree, PR, branch and issue options. `takt run` / `takt watch` runner. Pre-run optimization (below). |
@@ -340,6 +342,7 @@ The root files gather feature modules; each feature lives in
 | `features/workflows/` | all three | Workflow browser, checks, eject, facets, repertoire; making workflows (Workflow Maker job in `maker-worker.ts`, install, `takt workflow init`) |
 | `features/settings/` | all three | `runtime.yaml`, `config.yaml`, Pi models and extensions |
 | `features/update/` | all three | TAKT update, rollback, managed SDKs |
+| `features/onboarding/` | all three | Get started: where TAKT stands on the project's machine, its first-run setup without a terminal, the project's `.takt/` |
 | `features/advisor/` | all three | Pre-run optimization: review job, apply / split / reorder; hand a task to the director |
 | `features/inbox/` | all three | Inbox tab: gathering decisions, recommendations job (`worker.ts`), the card stack |
 | `features/sweep/` | all three | Cleanup tab: scan a range for what TAKT left behind and delete the chosen ones |

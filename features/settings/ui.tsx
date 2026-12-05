@@ -482,7 +482,8 @@ function profileText(name: string, profile: Profile): string {
   return `${name} ${String(profile.provider ?? "")} ${String(profile.model ?? "")} ${extensions}`;
 }
 
-export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string }) {
+/** `onOpenSetup` adds a button to the はじめに (onboarding) view. */
+export function SettingsTab({ rpc, projectId, onOpenSetup }: { rpc: Rpc; projectId: string; onOpenSetup?: () => void }) {
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [scope, setScope] = useState<RuntimeScope>("global");
@@ -621,6 +622,12 @@ export function SettingsTab({ rpc, projectId }: { rpc: Rpc; projectId: string })
       {/* Search, scope and jump links stay at the top while the page scrolls. */}
       <div className="sticky top-0 z-10 -mx-1 space-y-2 bg-background/95 px-1 pb-2 pt-1 backdrop-blur">
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenSetup ? (
+            <Button size="sm" variant="outline" onClick={onOpenSetup} aria-label={tr("はじめに: TAKT のセットアップを順に確認する", "Get started: check TAKT's setup step by step")}>
+              <Icon name="Sparkles" className="size-3.5" />
+              {tr("はじめに", "Get started")}
+            </Button>
+          ) : null}
           <div className="relative min-w-56 flex-1">
             <Icon name="Search" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input

@@ -17,7 +17,7 @@
 ## 必要なもの
 
 - bb 0.50 以降
-- プロジェクトのあるマシンの PATH に `takt` と `takt-mcp`（TAKT 0.78 以降）。プラグインはそのマシンでこれらを実行します。
+- プロジェクトのあるマシンの PATH に `takt` と `takt-mcp`（TAKT 0.78 以降）。プラグインはそのマシンでこれらを実行します。入っていないときや TAKT の初期設定がまだのときは、ページが「はじめに」（後述）を開きます。
 - Windows / macOS / Linux。`takt` と `takt-acp` はプラグイン自身が探します（PATH と Windows の `PATHEXT`、npm のグローバルな配置、mise の shim、または `TAKT_ROOT`）。シェルを使わないため、Windows に `/bin/sh` は要りません。時間のかかるジョブ（`takt run` / `takt watch`、`takt merge`、`takt install`、npm のインストール）は、Windows ではシェルスクリプトの代わりに小さな Node のランチャーから直接実行します。停止するとジョブのプロセスツリーごと止まるので、`takt` とそれが起動したタスクも残りません。Windows には SIGINT がないため、止めたジョブは自分で後片付けをせずに終わります。`takt` と `takt-mcp` は Windows では npm の `.cmd` shim で、シェルなしでは起動できないため、プラグインはそれぞれの JavaScript の入口を Node で直接実行します（npm だけで入れた環境で動き、mise は要りません）。プロセスのコマンドライン（daemon やプロジェクトの実行ロックを誰が持っているか）は `ps` ではなく Win32_Process から読みます。Windows では TAKT がすべての workflow を読み込むのに数十秒かかることがあるため、ワークフロータブは一覧を別のプロセスで、長めの制限時間で読み込みます。
 - チャットで使う場合: TAKT を bb の ACP エージェントとして登録すること（後述）
 - 任意: PR を選ぶ機能に `gh`、通知に push-notifications プラグイン
@@ -50,6 +50,7 @@ TAKT の機能はすべて、サイドバーの 1 つの項目から開く 1 つ
 
 | タブ | できること |
 |---|---|
+| はじめに | プロジェクトのマシンかプロジェクトで TAKT の準備がまだの間、先頭に出ます（設定タブからも開けます）。順に、TAKT 本体（bb のターミナルで `npm install -g takt`。古ければ設定 → 更新）、TAKT の初期設定（TAKT が初回にターミナルで聞く言語・プロバイダ・モデル。プラグイン経由では TTY がないため聞かれません）をフォームで答えて `~/.takt/config.yaml` と runtime.yaml の既定プロファイルを作る、プロバイダの管理 SDK（`takt install <sdk>`）か CLI、サインイン（ターミナル、または TAKT との最初のチャットで確認）、プロジェクトの `.takt/` と git、最初のタスク。TAKT か初期設定のないマシンでは、このビューを自動で開きます。 |
 | 受信箱 | TAKT があなたの判断を待っているもの。プロジェクトをまたいで集めます（後述）。 |
 | 全体 | ディレクター（状態、各マネージャーと作業状態、依頼と通知。後述）と、TAKT を使う bb プロジェクトの一覧。対応が必要なものから並びます。 |
 | タスク | タスクの一覧と詳細: ステップ、レポート、ログ、実行中ステップの進み具合、トークンと費用、失敗の理由。`takt list` と同じ状態別の操作: 停止、失敗にする、指定したステップからの再投入、追加指示、待機中の指示の編集、差分、試しにマージ、ルートからマージ、pull、マージ、PR 作成、削除。タスクの worktree を bb のスレッド（Claude Code、Codex、Pi、TAKT）で開く。ワークフロー・worktree・PR・ブランチ・Issue を指定した新規タスク。`takt run` / `takt watch` の実行。実行前の最適化（後述）。 |
@@ -149,6 +150,7 @@ TAKT のディレクターはマシンの daemon に属し、1 人で全リポ�
 | `features/workflows/` | 3 か所すべて | ワークフローの閲覧、チェック、eject、facet、repertoire。ワークフローの作成（`maker-worker.ts` の Workflow Maker ジョブ、取り込み、`takt workflow init`） |
 | `features/settings/` | 3 か所すべて | `runtime.yaml`、`config.yaml`、Pi のモデルと拡張 |
 | `features/update/` | 3 か所すべて | TAKT の更新、ロールバック、管理 SDK |
+| `features/onboarding/` | 3 か所すべて | はじめに: プロジェクトのマシンでの TAKT の状態、ターミナルなしの初期設定、プロジェクトの `.takt/` |
 | `features/advisor/` | 3 か所すべて | 実行前の最適化: レビューのジョブ、適用 / 分割 / 並べ替え、タスクをディレクターに渡す |
 | `features/inbox/` | 3 か所すべて | 受信箱タブ: 判断の収集、推奨のジョブ（`worker.ts`）、カードの山 |
 | `features/sweep/` | 3 か所すべて | お掃除タブ: 範囲内で TAKT が残したものを調べ、選んだものを削除 |

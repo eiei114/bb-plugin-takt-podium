@@ -263,7 +263,7 @@ export function DirectorTab({
 // job of the update feature (the same as 設定 → 更新 → 管理 SDK).
 type SdkProvider = "claude-sdk" | "codex" | "opencode" | "pi" | "deepseek-harness";
 
-function useSdkInstall(rpc: Rpc, projectId: string, onDone: () => void) {
+export function useSdkInstall(rpc: Rpc, projectId: string, onDone: () => void) {
   const [jobs, setJobs] = useState<Record<string, UpdateJobStatus>>({});
   const [error, setError] = useState<string | null>(null);
   const jobsRef = useRef(jobs);
