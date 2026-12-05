@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { callTakt, ErrorLine, errorText, firstLine, formatTime, readText, str, STATUS_LABEL, useAction, type Json, type Rpc } from "../../lib/ui";
+import { callTakt, ErrorLine, errorText, firstLine, formatTime, LoadingState, readText, str, STATUS_LABEL, useAction, useCachedState, type Json, type Rpc } from "../../lib/ui";
 import { LiveRunPanel, RunUsage } from "../live/ui";
 import { AttachButton, AttachmentList, useAttachments, withAttachments } from "../../lib/attach-ui";
 import type { JobAction, TaskJob, TaskResult } from "./contract";
@@ -60,7 +60,8 @@ export function TaskDetail({
   onChanged: () => void;
 }) {
   const navigate = useBbNavigate();
-  const [run, setRun] = useState<Json | null>(null);
+  // The run and job as last shown, while they are asked again (opening a task again, switching tabs).
+  const [run, setRun] = useCachedState<Json>(task.runSlug ? `run:${projectId}:${task.runSlug}` : null);
   const [viewer, setViewer] = useState<{ title: string; text: string; markdown: boolean } | null>(null);
   const [tell, setTell] = useState("");
   // Images and videos for /tell go into the running task's clone.
@@ -68,7 +69,7 @@ export function TaskDetail({
   const [panel, setPanel] = useState<Panel | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [result, setResult] = useState<TaskResult | null>(null);
-  const [job, setJob] = useState<TaskJob | null>(null);
+  const [job, setJob] = useCachedState<TaskJob>(`job:${projectId}:${task.name}`);
   const [showJob, setShowJob] = useState(false);
   const [provider, setProvider] = useThreadProvider();
   // Shared with the requeue / instruct / edit panels: one action on this task at a time.
@@ -376,7 +377,7 @@ export function TaskDetail({
           ) : null}
         </div>
       ) : task.runSlug ? (
-        <p className="mb-3 text-xs text-muted-foreground">{tr("実行の記録を読み込み中…", "Loading run records…")}</p>
+        <LoadingState inline className="mb-3">{tr("実行の記録を読み込み中…", "Loading run records…")}</LoadingState>
       ) : kind === "pending" ? (
         <p className="mb-3 text-xs text-muted-foreground">{tr("まだ実行されていません。", "Not run yet.")}</p>
       ) : null}

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { tr } from "../../lib/i18n";
 import type { RunnerStatus } from "../../contract";
 import {
-  callAllPages, callTakt, EmptyState, ErrorLine, errorText, firstLine, formatTime, Section, Select, StatusBadge, STATUS_LABEL, str, Textarea, useAction, WRAP_TEXT_CLASS,
+  callAllPages, callTakt, EmptyState, ErrorLine, errorText, firstLine, formatTime, LoadingState, Section, Select, StatusBadge, STATUS_LABEL, str, Textarea, useAction, WRAP_TEXT_CLASS,
   type Json, type Rpc, useCachedState } from "../../lib/ui";
 import { WorkflowPicker } from "../workflows/ui";
 import { CleanupPanel, TaktErrorWithFix } from "./cleanup";
@@ -24,15 +24,26 @@ export type { TaskItem } from "./types";
 // Runner (`takt run` / `takt watch`)
 
 export function RunnerBar({ rpc, projectId, refreshKey, guard }: { rpc: Rpc; projectId: string; refreshKey: number; guard?: RunGuard }) {
-  const [status, setStatus] = useState<RunnerStatus | null>(null);
+  // The last status shown for this project, while it is asked again (switching tabs remounts this).
+  const [status, setStatus] = useCachedState<RunnerStatus>(`runner:${projectId}`);
+  const [known, setKnown] = useState(status !== null);
   const [confirming, setConfirming] = useState<"run" | "watch" | null>(null);
   const [showLog, setShowLog] = useState(false);
   const [ignoreExceed, setIgnoreExceed] = useState(false);
   const { busy, error, run } = useAction();
 
   const refresh = useCallback(() => {
-    rpc.call("runner_status", { projectId }).then(setStatus, () => setStatus(null));
-  }, [rpc, projectId]);
+    rpc.call("runner_status", { projectId }).then(
+      (next) => {
+        setStatus(next);
+        setKnown(true);
+      },
+      () => {
+        setStatus(null);
+        setKnown(true);
+      },
+    );
+  }, [rpc, projectId, setStatus]);
   useEffect(() => {
     refresh();
   }, [refresh, refreshKey]);
@@ -66,7 +77,9 @@ export function RunnerBar({ rpc, projectId, refreshKey, guard }: { rpc: Rpc; pro
 
   const lockHolder = status?.lock ? { daemon: tr("TAKT の daemon（worker）", "TAKT daemon (worker)"), run: tr("別の takt run", "Another takt run"), watch: tr("別の takt watch", "Another takt watch"), other: tr("別の TAKT のプロセス", "Another TAKT process") }[status.lock.holder] : null;
   const lastError = status && !status.running && status.exitCode !== null && status.exitCode !== 0 ? ([...status.tail].reverse().find((line) => /\[ERROR\]|Error/.test(line)) ?? null) : null;
-  const label = status?.running
+  const label = !known
+    ? tr("takt run / watch の状態を確認中…", "Checking takt run / watch…")
+    : status?.running
     ? tr(`takt ${status.mode} 実行中（pid ${status.pid}、${formatTime(status.startedAt)} から）`, `takt ${status.mode} running (pid ${status.pid}, since ${formatTime(status.startedAt)})`)
     : status?.lock
       ? tr(`${lockHolder}がこのプロジェクトのタスクを実行中（PID ${status.lock.pid}）`, `${lockHolder} is running tasks for this project (PID ${status.lock.pid})`)
@@ -80,7 +93,7 @@ export function RunnerBar({ rpc, projectId, refreshKey, guard }: { rpc: Rpc; pro
       <div className="flex flex-wrap items-center gap-2">
         <Icon name={status?.running || busyElsewhere ? "Spinner" : "Pause"} className={cn("size-4 shrink-0 text-muted-foreground", (status?.running || busyElsewhere) && "animate-spin text-primary")} />
         <span className={cn(WRAP_TEXT_CLASS, "text-sm")}>{label}</span>
-        {status?.running ? (
+        {!known ? null : status?.running ? (
           <Button size="sm" variant="outline" disabled={busy !== null} onClick={stop}>
             <Icon name="Square" className="size-3.5" />
             {tr("停止", "Stop")}
@@ -336,15 +349,20 @@ export function TasksTab({
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("all");
   // Cleanup: archived names are hidden here only (TAKT keeps them); delete goes through TAKT.
-  const [archived, setArchived] = useState<Set<string>>(new Set());
+  // Until they are known the list waits, so archived tasks do not show and then vanish.
+  const [archivedIds, setArchivedIds] = useCachedState<string[]>(`archived:tasks:${projectId}`);
+  const archived = useMemo(() => new Set(archivedIds ?? []), [archivedIds]);
   const [showArchived, setShowArchived] = useState(false);
   const [cleaning, setCleaning] = useState(cleanupKey !== undefined && cleanupKey > 0);
   useEffect(() => {
     if (cleanupKey) setCleaning(true);
   }, [cleanupKey]);
   useEffect(() => {
-    rpc.call("archive_get", { scope: `tasks:${projectId}` }).then((result) => setArchived(new Set(result.ids)), () => undefined);
-  }, [rpc, projectId]);
+    rpc.call("archive_get", { scope: `tasks:${projectId}` }).then(
+      (result) => setArchivedIds(result.ids),
+      () => setArchivedIds((current) => current ?? []),
+    );
+  }, [rpc, projectId, setArchivedIds]);
   // Only the newest answer sets the list (quick successive changes can answer out of order).
   const archiveSeq = useRef(0);
   const setArchive = useCallback(
@@ -352,9 +370,9 @@ export function TasksTab({
       if (names.length === 0) return;
       const mine = ++archiveSeq.current;
       const result = await rpc.call("archive_set", { scope: `tasks:${projectId}`, ids: names, archived: value });
-      if (mine === archiveSeq.current) setArchived(new Set(result.ids));
+      if (mine === archiveSeq.current) setArchivedIds(result.ids);
     },
-    [rpc, projectId],
+    [rpc, projectId, setArchivedIds],
   );
   const [showForm, setShowForm] = useState(Boolean(newTaskWorkflow));
   useEffect(() => {
@@ -469,8 +487,8 @@ export function TasksTab({
           </div>
         ) : null}
         <TaktErrorWithFix rpc={rpc} projectId={projectId} error={error} what={tr("タスク一覧の読み込み", "loading the task list")} />
-        {tasks === null ? (
-          <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
+        {tasks === null || archivedIds === null ? (
+          error ? null : <LoadingState />
         ) : visible.length === 0 ? (
           <EmptyState>{tr("タスクはありません。「新しいタスク」から積むか、TAKT と話して作成できます。", "No tasks. Queue one with \"New task\" or create one by talking to TAKT.")}</EmptyState>
         ) : (

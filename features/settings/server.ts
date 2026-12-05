@@ -1,5 +1,5 @@
 import type { RpcHandlersFor } from "../../lib/contract-kit.js";
-import type { ServerApi } from "../../lib/server-api.js";
+import { threadProvider, type ServerApi } from "../../lib/server-api.js";
 import type { settingsRpcMethods } from "./contract.js";
 
 export function settingsRpcHandlers(api: ServerApi): RpcHandlersFor<typeof settingsRpcMethods> {
@@ -48,7 +48,9 @@ export function settingsRpcHandlers(api: ServerApi): RpcHandlersFor<typeof setti
     provider_models: async ({ projectId, providerId }) => {
       const project = await resolveProject(projectId);
       try {
-        const result = (await bb.sdk.providers.models({ hostId: project.hostId, providerId, preferCached: true })) as unknown as {
+        // Claude Code may be turned off in favour of a Claude Profiles account: its models are the same.
+        const { providerId: listed } = await threadProvider(bb, providerId, project.hostId);
+        const result = (await bb.sdk.providers.models({ hostId: project.hostId, providerId: listed, preferCached: true })) as unknown as {
           models?: Array<{ id?: string; model?: string; displayName?: string }>;
         };
         const models = (result.models ?? [])

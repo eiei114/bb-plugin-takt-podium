@@ -14,6 +14,51 @@ export const TAKT_PROVIDER_ID = "acp-takt";
 export const DIRECTOR_PROVIDER_ID = "acp-takt-director";
 export const MANAGER_PROVIDER_ID = "acp-takt-manager";
 
+export const CLAUDE_CODE_PROVIDER_ID = "claude-code";
+/** Claude Profiles' account for the machine's own Claude login. */
+const CLAUDE_SYSTEM_PROFILE_ID = "claude-profile-system";
+
+export interface ThreadProvider {
+  /** The bb provider the thread runs on. */
+  providerId: string;
+  /** Its name in bb, when bb lists it. */
+  displayName: string | null;
+  /** Whether the machine's bb has it enabled; null when bb could not say. */
+  available: boolean | null;
+  permissionMode?: "accept-edits";
+}
+
+/**
+ * The bb provider and permission mode for a thread the plugin opens, as the
+ * thread's machine has them (only enabled providers are listed).
+ *
+ * Claude Code may be turned off in favour of Claude Profiles' accounts
+ * (claude-profile-<id>, family "claude-code"); bb then rejects
+ * "claude-code" as disabled. Then the machine's own login
+ * (claude-profile-system), else the first account.
+ *
+ * "accept-edits" when the provider takes it. Some do not (Pi runs only in
+ * "full", and bb rejects the thread with HTTP 400 "Provider pi only supports
+ * full permission mode"): then none, and bb picks the project's default or one
+ * the provider runs in. When bb cannot say, the provider as asked and
+ * "accept-edits", as before.
+ */
+export async function threadProvider(bb: BbPluginApi, providerId: string, hostId: string): Promise<ThreadProvider> {
+  const providers = await bb.sdk.providers.list({ hostId }).catch(() => null);
+  let provider = providers?.find((candidate) => candidate.id === providerId) ?? null;
+  if (!provider && providerId === CLAUDE_CODE_PROVIDER_ID && providers) {
+    const accounts = providers.filter((candidate) => candidate.family === CLAUDE_CODE_PROVIDER_ID);
+    provider = accounts.find((candidate) => candidate.id === CLAUDE_SYSTEM_PROFILE_ID) ?? accounts[0] ?? null;
+  }
+  const modes = provider?.capabilities.permissionModes;
+  return {
+    providerId: provider?.id ?? providerId,
+    displayName: provider?.displayName ?? null,
+    available: providers ? provider !== null && provider.available : null,
+    ...(!modes || modes.includes("accept-edits") ? { permissionMode: "accept-edits" as const } : {}),
+  };
+}
+
 export interface ProjectRef {
   id: string;
   name: string;

@@ -10,7 +10,7 @@ import {
   type Json, type Rpc,
 } from "../../lib/ui";
 import { Chip, ConfirmButton, Field, Pre, resultText, shortSha, SubTabs } from "./parts";
-import { useAgentChat } from "../director/ui";
+import { ChatIcon, useAgentChat } from "../director/ui";
 import { tr } from "../../lib/i18n";
 import { lang } from "../../lib/lang";
 
@@ -867,7 +867,8 @@ function QuestionRoute({ rpc, projectId, goal, goalId }: { rpc: Rpc; projectId: 
       {notice ? (
         <>
           <span className="text-muted-foreground">{notice}</span>
-          <Button size="sm" variant="outline" onClick={() => chat.open("director", projectId)}>
+          <Button size="sm" variant="outline" disabled={chat.isOpening("director")} onClick={() => chat.open("director", projectId)}>
+            {chat.isOpening("director") ? <ChatIcon opening /> : null}
             {tr("ディレクターを開く", "Open director")}
           </Button>
         </>

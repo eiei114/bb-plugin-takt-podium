@@ -19,7 +19,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { EmptyState, ErrorLine, errorText, formatTime, PROJECT_KEY, Section, Select, str, useAction, MOBILE_PAGE_CLASS, WRAP_TEXT_CLASS, type Json, type Rpc, useCachedState } from "../../lib/ui";
+import { EmptyState, ErrorLine, errorText, formatTime, LoadingState, PROJECT_KEY, Section, Select, str, useAction, MOBILE_PAGE_CLASS, WRAP_TEXT_CLASS, type Json, type Rpc, useCachedState } from "../../lib/ui";
 import type { DirectorConversation, DirectorGoal, DirectorHistory, DirectorInquiry, DirectorManager, DirectorOverview } from "./contract";
 import type { UpdateJobStatus } from "../update/contract";
 import { tr, useLang } from "../../lib/i18n";
@@ -40,32 +40,59 @@ export interface ProjectInfo {
 type ChatTarget = { repositoryDirectory?: string; managerId?: string; name?: string };
 type OpenChat = (kind: "director" | "manager", projectId: string, target?: ChatTarget) => void;
 
+/** What a chat button shows while its thread opens (on another computer it is made there, then here). */
+function chatLabel(kind: "director" | "manager", target: ChatTarget): string {
+  return kind === "director" ? "director" : `manager\n${target.managerId ?? target.repositoryDirectory ?? ""}`;
+}
+
+/** The chat button's icon: a spinner while its thread opens. */
+export function ChatIcon({ opening }: { opening: boolean }) {
+  return <Icon name={opening ? "Spinner" : "MessageSquare"} className={cn("size-3.5", opening && "animate-spin")} />;
+}
+
 /** Open the machine's TAKT Director thread or a repository's TAKT Manager thread (one each, reused). */
 export function useAgentChat(rpc: Rpc) {
   const navigate = useBbNavigate();
   const [error, setError] = useState<string | null>(null);
   // One open per thread at a time: a second press (or Enter + click) while it is opening is ignored.
   const opening = useRef(new Set<string>());
+  // The same, for the buttons: they show a spinner until the thread opens.
+  const [pending, setPending] = useState<string[]>([]);
   const open = useCallback(
     (kind: "director" | "manager", projectId: string, target: ChatTarget = {}, fresh = false) => {
       const slot = `${kind}\n${projectId}\n${target.managerId ?? ""}\n${target.repositoryDirectory ?? ""}`;
       if (opening.current.has(slot)) return;
       opening.current.add(slot);
+      const label = chatLabel(kind, target);
+      setPending((current) => [...current, label]);
+      const done = () => {
+        opening.current.delete(slot);
+        setPending((current) => {
+          const index = current.indexOf(label);
+          return index < 0 ? current : [...current.slice(0, index), ...current.slice(index + 1)];
+        });
+      };
       setError(null);
       rpc.call("agent_chat", { kind, projectId, ...target, ...(fresh ? { fresh: true } : {}) }).then(
         ({ threadId }) => {
-          opening.current.delete(slot);
+          done();
           navigate.toThread(threadId);
         },
         (cause) => {
-          opening.current.delete(slot);
+          done();
           setError(errorText(cause));
         },
       );
     },
     [rpc, navigate],
   );
-  return { open, error };
+  /** Whether the director's thread (or this manager's, or any manager's without a target) is opening. */
+  const isOpening = useCallback(
+    (kind: "director" | "manager", target?: ChatTarget) =>
+      kind === "director" || target ? pending.includes(chatLabel(kind, target ?? {})) : pending.some((label) => label.startsWith("manager\n")),
+    [pending],
+  );
+  return { open, error, isOpening };
 }
 
 /** Questions waiting for a person, on the TAKT Director sidebar entry. */
@@ -200,7 +227,9 @@ export function DirectorTab({
   const projectFor = useCallback((repository: string) => projects.find((project) => project.root === repository) ?? null, [projects]);
   const inquiries = useMemo(() => (overview?.managers ?? []).flatMap((manager) => manager.inquiries.map((inquiry) => ({ manager, inquiry }))), [overview]);
   const navigate = useBbNavigate();
-  const [work, setWork] = useState<Record<string, WorkState>>({});
+  // As last shown, while it is asked again (switching tabs remounts this).
+  const [workState, setWork] = useCachedState<Record<string, WorkState>>(`director:work:${projectId}`);
+  const work = workState ?? {};
   useEffect(() => {
     // The answer of another project (or an older request) must not replace this one's.
     let cancelled = false;
@@ -208,11 +237,11 @@ export function DirectorTab({
     return () => {
       cancelled = true;
     };
-  }, [rpc, projectId, refreshKey, overview]);
+  }, [rpc, projectId, refreshKey, overview, setWork]);
 
   return (
     <div className="space-y-6">
-      <StatusCard rpc={rpc} projectId={projectId} overview={overview} error={error ?? chat.error} onOpenDirector={openDirector} onOpenSettings={onOpenSettings} onReload={load} />
+      <StatusCard rpc={rpc} projectId={projectId} overview={overview} error={error ?? chat.error} onOpenDirector={openDirector} directorOpening={chat.isOpening("director")} onOpenSettings={onOpenSettings} onReload={load} />
       {inquiries.length > 0 ? (
         <button
           type="button"
@@ -224,7 +253,7 @@ export function DirectorTab({
           <Icon name="ChevronRight" className="size-4 text-muted-foreground" />
         </button>
       ) : null}
-      <Managers rpc={rpc} projectId={projectId} overview={overview} projects={projects} projectFor={projectFor} onOpenChat={openChat} onOpenDirector={openDirector} work={work} />
+      <Managers rpc={rpc} projectId={projectId} overview={overview} projects={projects} projectFor={projectFor} onOpenChat={openChat} isOpening={chat.isOpening} onOpenDirector={openDirector} work={work} />
       <HistorySection rpc={rpc} projectId={projectId} refreshKey={refreshKey} />
     </div>
   );
@@ -383,6 +412,7 @@ function StatusCard({
   overview,
   error,
   onOpenDirector,
+  directorOpening,
   onOpenSettings,
   onReload,
 }: {
@@ -391,6 +421,8 @@ function StatusCard({
   overview: DirectorOverview | null;
   error: string | null;
   onOpenDirector: () => void;
+  /** The director's thread is opening (a spinner on its button meanwhile). */
+  directorOpening: boolean;
   onOpenSettings: () => void;
   onReload: () => void;
 }) {
@@ -420,8 +452,8 @@ function StatusCard({
         <Button size="sm" variant="ghost" onClick={onReload} aria-label={tr("再読み込み", "Reload")}>
           <Icon name="ArrowReloadHorizontal" className="size-3.5" />
         </Button>
-        <Button size="sm" onClick={onOpenDirector}>
-          <Icon name="MessageSquare" className="size-3.5" />
+        <Button size="sm" disabled={directorOpening} onClick={onOpenDirector}>
+          <ChatIcon opening={directorOpening} />
           {tr("ディレクターと話す", "Talk to the director")}
         </Button>
       </div>
@@ -463,6 +495,7 @@ function Managers({
   projects,
   projectFor,
   onOpenChat,
+  isOpening,
   onOpenDirector,
   work,
 }: {
@@ -472,6 +505,7 @@ function Managers({
   projects: ProjectInfo[];
   projectFor: (repository: string) => ProjectInfo | null;
   onOpenChat: OpenChat;
+  isOpening: (kind: "director" | "manager", target?: ChatTarget) => boolean;
   onOpenDirector: () => void;
   work: Record<string, WorkState>;
 }) {
@@ -486,13 +520,13 @@ function Managers({
   return (
     <Section title={tr(`マネージャー${managers.length > 0 ? `（${managers.length}）` : ""}`, `Managers${managers.length > 0 ? ` (${managers.length})` : ""}`)}>
       {overview === null ? (
-        <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
+        <LoadingState />
       ) : managers.length === 0 ? (
         <EmptyState>{tr("ディレクターが把握しているマネージャーはまだありません。下の「マネージャーを用意」から依頼するか、マネージャーと話すと追加されます。", "The director does not know any managers yet. Request one with \"Set up a manager\" below, or talk to a manager to add it.")}</EmptyState>
       ) : (
         <div className="space-y-3">
           {managers.map((manager) => (
-            <ManagerCard key={manager.id} manager={manager} project={projectFor(manager.repositoryDirectories[0] ?? "")} anchor={projectId} onOpenChat={onOpenChat} tell={tell} busy={busy} work={work[manager.id]} />
+            <ManagerCard key={manager.id} manager={manager} project={projectFor(manager.repositoryDirectories[0] ?? "")} anchor={projectId} onOpenChat={onOpenChat} chatOpening={isOpening("manager", { managerId: manager.id })} tell={tell} busy={busy} work={work[manager.id]} />
           ))}
         </div>
       )}
@@ -532,6 +566,7 @@ function ManagerCard({
   project,
   anchor,
   onOpenChat,
+  chatOpening,
   tell,
   busy,
   work,
@@ -541,6 +576,8 @@ function ManagerCard({
   /** A project on the machine to hold the chat thread when the repository is not a bb project. */
   anchor: string;
   onOpenChat: OpenChat;
+  /** This manager's thread is opening. */
+  chatOpening: boolean;
   tell: (text: string, confirmText: string) => void;
   busy: boolean;
   work: WorkState | undefined;
@@ -566,8 +603,8 @@ function ManagerCard({
             {tr("プロジェクト", "Project")}
           </Button>
         ) : null}
-        <Button size="sm" variant="outline" onClick={() => onOpenChat("manager", project?.id ?? anchor, { repositoryDirectory: manager.repositoryDirectories[0] ?? "", managerId: manager.id, name: manager.name })}>
-          <Icon name="MessageSquare" className="size-3.5" />
+        <Button size="sm" variant="outline" disabled={chatOpening} onClick={() => onOpenChat("manager", project?.id ?? anchor, { repositoryDirectory: manager.repositoryDirectories[0] ?? "", managerId: manager.id, name: manager.name })}>
+          <ChatIcon opening={chatOpening} />
           {tr("マネージャーと話す", "Talk to the manager")}
         </Button>
         <Button
@@ -673,7 +710,7 @@ function HistorySection({ rpc, projectId, refreshKey }: { rpc: Rpc; projectId: s
   return (
     <Section title={tr("依頼と通知", "Delegations and notifications")}>
       <ErrorLine error={error} />
-      {history === null && !error ? <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState> : null}
+      {history === null && !error ? <LoadingState /> : null}
       {history !== null ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
@@ -832,7 +869,7 @@ export function DirectorPage({ embedded = false }: { embedded?: boolean } = {}) 
         <ErrorLine error={error} />
         <div className="mt-4">
           {projects === null ? (
-            <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
+            <LoadingState />
           ) : !anchor ? (
             <EmptyState>{tr("bb にプロジェクトがありません。", "bb has no projects.")}</EmptyState>
           ) : (
