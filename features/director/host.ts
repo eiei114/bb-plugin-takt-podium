@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { callTakt } from "../../lib/host-lib.js";
 import { runDirectorBridge } from "./bridge.js";
+import { setRoleEffort, withRoleEfforts } from "./role-effort.js";
 import { chatThreadStateSchema, type ChatThreadState, type DefaultAgent, type DirectorConversation, type DirectorHistory, type DirectorOverview, type directorHostMethods } from "./contract.js";
 import { tr } from "../../lib/lang.js";
 
@@ -41,8 +42,9 @@ function chatThreadStates(): { threads: ChatThreadState[]; settings: { autoSettl
 
 export function directorHostHandlers(): HostHandlersFor<typeof directorHostMethods> {
   return {
-    director_overview: ({ extraRepositories }, context) =>
-      runDirectorBridge<DirectorOverview>(context, "overview", extraRepositories ? { extraRepositories } : {}, context.signal),
+    director_overview: async ({ extraRepositories }, context) =>
+      withRoleEfforts(await runDirectorBridge<DirectorOverview>(context, "overview", extraRepositories ? { extraRepositories } : {}, context.signal)),
+    director_role_effort: ({ role, effort }, context) => setRoleEffort(context, role, effort),
     director_history: ({ limit }, context) => runDirectorBridge<DirectorHistory>(context, "history", limit ? { limit } : {}, context.signal),
     director_history_get: ({ kind, id, field }, context) =>
       runDirectorBridge<Record<string, unknown>>(context, "history_get", { kind, id, ...(field ? { field } : {}) }, context.signal),

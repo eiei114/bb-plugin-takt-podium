@@ -18,11 +18,13 @@
 // its protocol may change. `--self-check` reports whether everything loads.
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { currentLang } from "./lang.mjs";
+import { chatOverride, effortOfResolved, effortSpec, readRoleEffort, ROLE_PROFILE, roleLayerFile, writeRoleEffort } from "../lib/role-effort.mjs";
 
 /** This plugin's version, from its package.json (shipped beside bin/). */
 const PLUGIN_VERSION = (() => {
@@ -52,6 +54,7 @@ const MODULES = {
   managedDefinitions: "infra/managed-providers/definitions.js",
   managedLoader: "infra/managed-providers/loader.js",
   i18n: "shared/i18n/index.js",
+  runtimeSchema: "infra/config/runtime-provider/schema.js",
 };
 
 async function loadInternals(taktRoot) {
@@ -71,8 +74,17 @@ async function loadInternals(taktRoot) {
   } catch (error) {
     errors.push(`@agentclientprotocol/sdk: ${errorMessage(error)}`);
   }
+  // TAKT's own yaml writes the effort into runtime.yaml (comments kept); without it the effort cannot be chosen here.
+  let yaml = null;
+  try {
+    const resolved = createRequire(join(taktRoot, "package.json")).resolve("yaml");
+    const loaded = await import(pathToFileURL(resolved).href);
+    yaml = loaded.parseDocument ? loaded : loaded.default;
+  } catch {
+    yaml = null;
+  }
   const ok = Boolean(modules.ipc?.ConversationIpcClient && modules.paths?.getGlobalConfigDir && modules.endpoint?.resolveDaemonConfigDirectory && sdk);
-  return { modules, sdk, ok, errors };
+  return { modules, sdk, yaml, ok, errors };
 }
 
 export async function selfCheck({ taktRoot, mode }) {
@@ -181,6 +193,17 @@ const TEXT = {
     modelNeeded: (p) => `${p} はモデルの指定が必要なため、送りませんでした。/model provider/model で指定してください。`,
     modelKept: (p, model) => `${p} のモデルは変えませんでした（${model ?? "未設定"}）。`,
     modelDefaultOnly: "既定のプロバイダ（runtime.yaml の対話用設定）を使っているときは、モデルも runtime.yaml の設定に従います。上の「プロバイダ」で選ぶと、そのプロバイダのモデルを変えられます。",
+    effortLabel: "推論の強さ（effort）",
+    effortDescription: "TAKT の runtime.yaml に保存します（ディレクターは ~/.takt/.takt/runtime.yaml、マネージャーは ~/.takt/runtime.yaml の assistant 設定）。次のメッセージから効きます。",
+    effortProviderDefault: "プロバイダの既定",
+    effortDefault: (shown) => `既定（${shown}）`,
+    effortBack: "既定に戻す（runtime.yaml の設定）",
+    effortUnavailable: "TAKT の yaml を読み込めなかったため、ここでは effort を変えられません。TAKT ページの「全体」タブで変えてください。",
+    effortSet: (effort, provider, file, profile) => `effort を ${effort} にしました（${provider ?? "?"}、${file} の ${profile}）。次のメッセージから効きます。`,
+    effortCleared: (file) => `effort を runtime.yaml の設定に戻しました（${file}）。`,
+    effortShared: "TAKT にマネージャー専用の設定はないため、この設定は takt の対話モード（assistant）と、専用の設定がないときのディレクターにも効きます。",
+    effortNotApplied: (current) => `ただし、このチャットで TAKT が使う effort は ${current ?? "プロバイダの既定"} です（このリポジトリの .takt/runtime.yaml が優先されている可能性があります）。`,
+    effortFailed: "effort を変えられませんでした。runtime.yaml は元のままです。",
     managerNow: (label) => `マネージャー: ${label}`,
     settleNote: "進み具合は、スレッド一覧のこの行と TAKT ページの「全体」タブに出ます（作業中・あなた待ち・失敗）。ゴールの完了や PR のマージで用が済んだら、このスレッドは自動で片付きます。あなたの判断が必要になったら、また表示されます（残すときは /keep）。",
     defaultTitle: (label, director) => (director ? "TAKT ディレクター" : `${label} · マネージャー`),
@@ -271,6 +294,17 @@ const TEXT = {
     modelNeeded: (p) => `Not sent: ${p} needs a model. Set one with /model provider/model.`,
     modelKept: (p, model) => `The ${p} model is unchanged (${model ?? "not set"}).`,
     modelDefaultOnly: "With the default provider (runtime.yaml assistant), the model also comes from runtime.yaml. Choose a provider above to change its model.",
+    effortLabel: "Reasoning effort",
+    effortDescription: "Saved to TAKT's runtime.yaml (the director: ~/.takt/.takt/runtime.yaml; the manager: the assistant setting in ~/.takt/runtime.yaml). Applies from the next message.",
+    effortProviderDefault: "provider default",
+    effortDefault: (shown) => `Default (${shown})`,
+    effortBack: "Back to runtime.yaml's setting",
+    effortUnavailable: "TAKT's yaml package could not be loaded, so the effort cannot be changed here. Change it on the TAKT page (Overview tab).",
+    effortSet: (effort, provider, file, profile) => `Effort set to ${effort} (${provider ?? "?"}, ${profile} in ${file}). It applies from the next message.`,
+    effortCleared: (file) => `Effort is back to runtime.yaml's own setting (${file}).`,
+    effortShared: "TAKT has no manager-only setting, so this also applies to takt's conversation mode (assistant) and to the director when it has no setting of its own.",
+    effortNotApplied: (current) => `This chat still resolves to ${current ?? "the provider default"} (the repository's own .takt/runtime.yaml may take precedence).`,
+    effortFailed: "Could not change the effort. runtime.yaml is unchanged.",
     managerNow: (label) => `Manager: ${label}`,
     settleNote: "Progress shows on this thread's row and in the TAKT page's Overview tab (working, waiting for you, failed). Once its work is done (goal completed, PR merged) the thread settles away by itself, and comes back when you are needed (/keep to keep it).",
     defaultTitle: (label, director) => (director ? "TAKT Director" : `${label} · manager`),
@@ -329,7 +363,7 @@ function oneLine(text, limit = 120) {
 export async function startConversationAgent({ mode, taktRoot, protocolOutput, trace }) {
   const internals = await loadInternals(taktRoot);
   if (!internals.ok) throw new Error(`TAKT conversation modules did not load: ${internals.errors.join("; ")}`);
-  const { modules, sdk } = internals;
+  const { modules, sdk, yaml } = internals;
   const { agent, methods, ndJsonStream, CreateElicitationResponse } = sdk;
   const { ConversationIpcClient } = modules.ipc;
 
@@ -352,14 +386,28 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
     // Resolved again by TAKT on connect.
   }
 
-  /** The provider TAKT would use without an override (director: global; manager: the repository). */
-  function assistantProvider(session) {
+  /**
+   * The directory TAKT resolves the role's provider from: the director from
+   * TAKT's own directory, a repository's manager from the repository, a
+   * workspace's from the global files only (a directory without .takt/).
+   */
+  function runtimeBase(session) {
+    if (mode === "director") return configDirectory ?? modules.paths.getGlobalConfigDir();
+    if (session.assignment?.kind === "repository") return session.assignment.repositoryDirectory;
+    if (session.assignment?.kind === "workspace") return tmpdir();
+    return session.cwd;
+  }
+  /** What runtime.yaml alone gives the role ({ provider, model, providerOptions }), or null when TAKT cannot tell. */
+  function runtimeAssistant(session, overrides) {
     try {
-      const base = mode === "director" ? configDirectory : session.cwd;
-      return modules.assistant?.resolveAssistantProviderModel?.(base)?.provider ?? null;
+      return modules.assistant?.resolveAssistantProviderModel?.(runtimeBase(session), overrides) ?? null;
     } catch {
       return null;
     }
+  }
+  /** The provider TAKT would use without an override (director: global; manager: the repository). */
+  function assistantProvider(session) {
+    return runtimeAssistant(session)?.provider ?? null;
   }
   function effectiveProvider(session) {
     return session.provider === DEFAULT_CHOICE ? assistantProvider(session) : session.provider;
@@ -375,10 +423,106 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       return false;
     }
   }
+  /**
+   * The override this chat attaches with. A provider runtime.yaml already
+   * gives the role is not sent: TAKT drops that profile's options (the effort
+   * among them) when the provider is overridden (lib/role-effort.mjs).
+   */
   function overridesOf(session) {
     if (session.provider === DEFAULT_CHOICE) return undefined;
-    const model = modelOf(session.provider);
-    return model ? { provider: session.provider, model } : { provider: session.provider };
+    return chatOverride({ provider: session.provider, model: modelOf(session.provider) }, runtimeAssistant(session));
+  }
+  const sameOverrides = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+
+  // --- reasoning effort (runtime.yaml, lib/role-effort.mjs) -------------------------------
+  const EFFORT_DEFAULT = "default";
+  const roleLayer = () => roleLayerFile(mode, configDirectory ?? modules.paths.getGlobalConfigDir());
+  function readLayer() {
+    try {
+      return yaml && existsSync(roleLayer()) ? yaml.parse(readFileSync(roleLayer(), "utf8")) : null;
+    } catch {
+      return null;
+    }
+  }
+  /** The effort TAKT uses for this chat now, and what this plugin set for the provider it runs. */
+  function effortState(session) {
+    const provider = effectiveProvider(session);
+    const spec = effortSpec(provider);
+    const used = runtimeAssistant(session, overridesOf(session));
+    const own = readRoleEffort(mode, readLayer());
+    return {
+      provider,
+      spec,
+      current: used ? effortOfResolved(used.providerOptions) : null,
+      configured: own.owned && own.provider === provider ? own.effort : null,
+    };
+  }
+  function effortOption(session) {
+    if (!yaml) return null;
+    const state = effortState(session);
+    if (!state.spec) return null;
+    const shown = state.current ?? t.effortProviderDefault;
+    return {
+      id: "effort",
+      name: t.effortLabel,
+      description: t.effortDescription,
+      category: "thought_level",
+      type: "select",
+      currentValue: state.configured ?? EFFORT_DEFAULT,
+      options: [
+        { value: EFFORT_DEFAULT, name: state.configured ? t.effortBack : t.effortDefault(shown) },
+        ...state.spec.values.map((value) => ({ value, name: value })),
+      ],
+    };
+  }
+  /** Save the effort to runtime.yaml (podium-<mode>), then reattach so the next message uses it. */
+  async function setEffort(session, value) {
+    if (!yaml) return say(session.id, `${t.effortUnavailable}\n\n`);
+    const effort = value === EFFORT_DEFAULT ? null : value;
+    const provider = session.provider === DEFAULT_CHOICE ? null : session.provider;
+    let result;
+    try {
+      result = await writeEffortFile(session, effort, provider);
+    } catch (error) {
+      return say(session.id, `${t.effortFailed}\n\n${errorMessage(error)}\n\n`);
+    }
+    try {
+      if (session.conversation) await reattach(session);
+      const now = effortState(session);
+      const lines = [effort === null ? t.effortCleared(result.file) : t.effortSet(effort, now.provider, result.file, ROLE_PROFILE[mode])];
+      if (mode === "manager" && effort !== null) lines.push(t.effortShared);
+      if (effort !== null && now.current !== effort) lines.push(t.effortNotApplied(now.current));
+      await say(session.id, `${lines.join("\n\n")}\n\n`);
+      await notify(session.id, { sessionUpdate: "config_option_update", configOptions: configOptions(session) });
+    } catch (error) {
+      warn(`after setting the effort: ${errorMessage(error)}`);
+    }
+    return undefined;
+  }
+  function writeEffortFile(session, effort, provider) {
+    return writeRoleEffort({
+      role: mode,
+      effort,
+      configDirectory: configDirectory ?? modules.paths.getGlobalConfigDir(),
+      yaml,
+      choice: provider ? { provider, model: modelOf(provider) } : null,
+      validate: async (text) => {
+        const schema = modules.runtimeSchema?.RuntimeProviderFileSchema;
+        if (!schema) return null;
+        const checked = schema.safeParse(yaml.parse(text));
+        if (checked.success) return null;
+        return checked.error.issues.slice(0, 6).map((issue) => `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`).join("\n");
+      },
+      // TAKT must still resolve the role from the new file; otherwise the old one is put back.
+      verify: async () => {
+        modules.assistant.resolveAssistantProviderModel(runtimeBase(session));
+      },
+    });
+  }
+  async function reattach(session) {
+    session.conversation?.close();
+    session.conversation = null;
+    await open(session).catch((error) => warn(`reconnect failed: ${errorMessage(error)}`));
   }
   // Overriding the provider drops runtime.yaml's model, and TAKT's OpenCode
   // provider needs one ("provider/model"); the others use their own default.
@@ -624,11 +768,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
     settings[mode] = { ...settings[mode], provider: value };
     writeSettings(settings);
     // Overrides travel with the attachment: reattach if attached already.
-    if (session.conversation) {
-      session.conversation.close();
-      session.conversation = null;
-      await open(session).catch((error) => warn(`reconnect failed: ${errorMessage(error)}`));
-    }
+    if (session.conversation) await reattach(session);
   }
 
   /** True when the message can go: the provider runs this role, its SDK is in place, and it has a model if it needs one. */
@@ -757,6 +897,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
 
   function configOptions(session) {
     const choices = PROVIDER_CHOICES[mode];
+    const effort = effortOption(session);
     return [
       ...(mode === "manager" ? [managerOption(session)] : []),
       {
@@ -773,6 +914,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
           })),
         ],
       },
+      ...(effort ? [effort] : []),
     ];
   }
 
@@ -946,7 +1088,8 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       session.assignment = picked;
     }
     session.conversation?.close();
-    const conversation = new ConversationIpcClient(session.assignment, overridesOf(session));
+    session.sentOverrides = overridesOf(session);
+    const conversation = new ConversationIpcClient(session.assignment, session.sentOverrides);
     session.conversation = conversation;
     conversation.onOutput((output) => onOutput(session, output));
     await conversation.connect();
@@ -1305,6 +1448,12 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
         return { stopReason: "end_turn" };
       }
       try {
+        // runtime.yaml may have changed since attaching (the effort set on the TAKT page):
+        // attach again when the override this chat would send is not the one it sent.
+        if (session.conversation && !session.turn && !sameOverrides(session.sentOverrides, overridesOf(session))) {
+          session.conversation.close();
+          session.conversation = null;
+        }
         await open(session);
       } catch (error) {
         if (!error?.handled) await say(session.id, `${t.cannotOpen(name)}\n\n${errorMessage(error)}\n`);
@@ -1348,6 +1497,10 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
           if (!identity) throw new Error(t.noManagers);
           await switchManager(session, identity);
         }
+        return { configOptions: configOptions(session) };
+      }
+      if (params.configId === "effort" && typeof params.value === "string") {
+        await setEffort(session, params.value);
         return { configOptions: configOptions(session) };
       }
       if (params.configId !== "provider" || typeof params.value !== "string") throw new Error(`Unknown config option: ${params.configId}`);

@@ -54,7 +54,7 @@ TAKT 的所有功能都在侧边栏一个入口背后的同一个页面里。收
 | 总览（全体） | director（状态、每个 manager 及其工作状态、委派和通知；见下文），以及所有使用 TAKT 的 bb 项目，按需要处理的程度排序。 |
 | 任务（タスク） | 任务列表和详情：步骤、报告、日志、运行中步骤的实时进度、token 和费用、失败原因。与 `takt list` 相同的按状态操作：停止、标记为失败、从指定步骤重新入队、追加指示、编辑待执行的指示、diff、试合并、从 root 合并、pull、合并、创建 PR、删除；在 bb 线程（Claude Code、Codex、Pi 或 TAKT）中打开任务的 worktree。可指定工作流、worktree、PR、分支和 issue 的新任务。`takt run` / `takt watch` 运行器。运行前优化（见下文）。 |
 | Manager（マネージャー） | 负责此仓库的 manager（它自己的，或某个工作区的）。“与 manager 对话”（マネージャーと話す）会打开该 manager 唯一的 TAKT Manager 线程。目标：创建、详情（任务、diff、历史、工作日志、问题）、完成、合并 PR、重新打开；提案；在 bb 终端中运行 manager daemon 和 `takt manager` / `takt director` 的 TUI；带 PR 选择器的 PR 流程（`takt merge`、`takt caccia`）。 |
-| 工作流（ワークフロー） | 工作流的说明和步骤结构；校验、查看、提示词预览、复制以便自定义；facet；repertoire 包。“用此工作流创建任务”（このワークフローでタスクを作る）会打开新任务表单。 |
+| 工作流（ワークフロー） | 工作流的说明和步骤结构；校验、查看、提示词预览、复制以便自定义；facet；repertoire 包。“用此工作流创建任务”（このワークフローでタスクを作る）会打开新任务表单。创建（作成）：描述想要的工作流，TAKT 的 Workflow Maker 会在 `.takt/make/` 中起草、评审并修正（在后台运行，或在终端中运行 `takt make`）；查看其步骤和评审结果，预览将新增、覆盖（保留为 `.bak`）或遮蔽下层的文件后，安装到 `.takt/` 或 `~/.takt/`；也可从 `takt workflow init` 模板开始。 |
 | 清理（お掃除） | 在选定范围内列出 TAKT 自己留下的东西及其大小，一个按钮即可清除选中的项（见下文）。 |
 | 设置（設定） | TAKT 更新和托管 SDK、`runtime.yaml` 的 profile 和分配、`config.yaml`。 |
 
@@ -101,6 +101,7 @@ TAKT 的 director 属于一台机器的 daemon——一个 director 统领所有
 
 - director 和 manager 能否在配置的 provider 上运行，以及所需的 provider 是否已安装：缺少的每一个都有安装按钮（以任务形式运行 `takt install <sdk>` 并显示输出），与 设置 → 更新 → 托管 SDK 中相同。
 - director 从 TAKT 自己的目录解析其 provider，因此 `~/.takt/.takt/runtime.yaml`（`~/.takt` 的项目层，拥有自己的 `provider.defaults`）可以单独设置 director 的 provider、模型以及 `effort` 等选项，而 manager 继续使用 `~/.takt/runtime.yaml` 和各自仓库的设置。页面从该层显示 director，从全局文件显示 manager。
+- director 和 manager 的 effort：各自旁边的选择器（聊天中的 Effort 选项也可以）。它会写入带有该角色 provider、模型和该 effort 的 runtime profile（`~/.takt/.takt/runtime.yaml` 中的 `podium-director`、`~/.takt/runtime.yaml` 中的 `podium-manager`），并让 assistant 代理（`provider.targets.internal_agents.assistant`）指向它；“恢复默认”会删除它并恢复之前的指向。TAKT 没有 manager 专用的位置，所以 manager 的 effort 就是 assistant 的：`takt` 对话模式，以及在 `~/.takt/.takt/runtime.yaml` 中没有自己设置的 director 也会使用它。写入前会用 TAKT 的 schema 校验，并保留 `runtime.yaml.bak.<时间>`；已打开的聊天从下一条消息开始生效。
 - 跨仓库的所有等待人来回答的问题，可在这里（或收件箱标签页）回答；新的问题会通过 bb 的通知告知。
 - director 知道的 manager、它们的目标（来源、由谁回答问题）、到每个项目的链接、准备 / 移除 manager、把目标的问题交给 director 或收回——按 TAKT 的要求，以请求的形式发送给 director。
 - director 对 manager 的委派及其通知。
@@ -145,13 +146,14 @@ TAKT 的 director 属于一台机器的 daemon——一个 director 统领所有
 | `features/tasks/` | 三处 | 任务操作；`bridge.ts` 在短生命周期的子进程中运行 TAKT 内部实现 |
 | `features/live/` | 三处 | 实时进度、用量、通知、徽标、总览 |
 | `features/manager/` | 三处 | 目标、daemon、终端中的 TUI、PR 流程 |
-| `features/workflows/` | 三处 | 工作流浏览、检查、eject、facet、repertoire |
+| `features/workflows/` | 三处 | 工作流浏览、检查、eject、facet、repertoire；创建工作流（`maker-worker.ts` 中的 Workflow Maker 任务、安装、`takt workflow init`） |
 | `features/settings/` | 三处 | `runtime.yaml`、`config.yaml`、Pi 的模型和扩展 |
 | `features/update/` | 三处 | TAKT 更新、回滚、托管 SDK |
 | `features/advisor/` | 三处 | 运行前优化：审查任务、应用 / 拆分 / 重排；把任务交给 director |
 | `features/inbox/` | 三处 | 收件箱标签页：收集决定、建议任务（`worker.ts`）、卡片堆 |
 | `features/sweep/` | 三处 | 清理标签页：在范围内扫描 TAKT 留下的东西并删除选中的项 |
 | `features/attach/`、`lib/attach-ui.tsx` | 三处 | 随指示发送的图片和视频：分块上传到任务的克隆、附件按钮和列表 |
+| `lib/role-effort.mjs` | 项目所在机器 | 把 director 和 manager 的 effort 写入 `runtime.yaml`（页面和聊天） |
 | `features/director/` | 三处 | 总览标签页中的 director、工作状态和自动整理（`work.ts`）、徽标（`work-ui.tsx`）、唯一的聊天线程；`bridge.ts` 在子进程中读取 TAKT 的 director 状态 |
 | `bin/takt-conversation-acp-bb*`、`bin/takt-director-acp-bb`、`bin/takt-manager-acp-bb` | 项目所在机器 | TAKT Director / Manager 聊天 |
 | `bin/takt-acp-bb*` | 项目所在机器 | 作为 bb 聊天代理的 TAKT（见下文） |
@@ -213,6 +215,7 @@ bb plugin config provider-acp set customAgents \
 - 两种聊天都在第一条消息时连接，而不是在 bb 打开会话时（bb 会为探测 provider 而打开会话）。
 - Provider：TAKT 只在 Claude 或 OpenCode 上运行 director（工具白名单严格），在 Claude、Codex 或 OpenCode 上运行 manager（结构化输出、stdio MCP）；两者默认都使用 `runtime.yaml` 中对话模式（assistant）的 provider。聊天的 provider 选择器（プロバイダ）可在每次连接时覆盖它（类似 `takt manager --provider`），保存在 `~/.bb-plugin-takt/conversation-agents.json` 中。bb 把该选择器显示为线程的模型；`agent_chat` 会把保存的选择作为新线程的模型传入，这样 bb 不会套用较早记住的模型。
 - TAKT 只在安装了托管 SDK 时运行 provider（`takt install claude-sdk` / `codex` / `opencode`，位于 `~/.takt/<sdk>/` 下）。选择器会标出未安装的项（未導入）。当消息无法发送时——provider 无法承担该角色、缺少 SDK，或需要指定模型——聊天会改为用表单询问：使用哪个 provider（附安装状态和大小）、是否安装（`takt install <sdk>` 在聊天中作为工具调用运行并显示输出；停止即可取消），以及 OpenCode 的模型。然后再发送。登录 provider 需另行进行。
+- 所选 provider 与 `runtime.yaml` 中的相同时不会作为覆盖发送，因此其模型和选项（effort）仍然生效。
 - 覆盖 provider 时不再使用 `runtime.yaml` 的模型；Claude 和 Codex 会使用各自的默认模型，OpenCode 需要 `provider/model`（示例见 `opencode models`）。`/model` 显示或更改所选 provider 的模型（`/model opencode/big-pickle`、`/model default`），保存为 `conversation-agents.json` 中的 `models`；director 页面发出的请求也会使用它。
 - `--self-check` 输出 `{ok, mode, taktRoot, taktVersion, errors}`；更新面板会在 TAKT 更新后运行它。
 

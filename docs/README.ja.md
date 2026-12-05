@@ -54,7 +54,7 @@ TAKT の機能はすべて、サイドバーの 1 つの項目から開く 1 つ
 | 全体 | ディレクター（状態、各マネージャーと作業状態、依頼と通知。後述）と、TAKT を使う bb プロジェクトの一覧。対応が必要なものから並びます。 |
 | タスク | タスクの一覧と詳細: ステップ、レポート、ログ、実行中ステップの進み具合、トークンと費用、失敗の理由。`takt list` と同じ状態別の操作: 停止、失敗にする、指定したステップからの再投入、追加指示、待機中の指示の編集、差分、試しにマージ、ルートからマージ、pull、マージ、PR 作成、削除。タスクの worktree を bb のスレッド（Claude Code、Codex、Pi、TAKT）で開く。ワークフロー・worktree・PR・ブランチ・Issue を指定した新規タスク。`takt run` / `takt watch` の実行。実行前の最適化（後述）。 |
 | マネージャー | このリポジトリを担当するマネージャー（自分専用か、ワークスペースのもの）。「マネージャーと話す」でそのマネージャーの TAKT Manager スレッドを開きます。ゴール: 作成、詳細（タスク、差分、履歴、作業ログ、質問）、完了、PR のマージ、再オープン。登録案。マネージャー daemon と、`takt manager` / `takt director` の TUI を bb のターミナルで。PR の流れ（`takt merge`、`takt caccia`）と PR の選択。 |
-| ワークフロー | ワークフローの説明とステップ構成。検証、詳細、プロンプトのプレビュー、カスタマイズ用のコピー。facet。repertoire パッケージ。「このワークフローでタスクを作る」で新規タスクのフォームを開きます。 |
+| ワークフロー | ワークフローの説明とステップ構成。検証、詳細、プロンプトのプレビュー、カスタマイズ用のコピー。facet。repertoire パッケージ。「このワークフローでタスクを作る」で新規タスクのフォームを開きます。作成: 作りたいワークフローを書くと、TAKT の Workflow Maker が `.takt/make/` に作り、レビューと修正まで進めます（裏で実行するか、ターミナルで `takt make`）。ステップとレビュー結果を確かめ、追加・上書き（`.bak` で残す）・下の層を隠すファイルを確認してから `.takt/` か `~/.takt/` に取り込みます。`takt workflow init` のひな形からも作れます。 |
 | お掃除 | TAKT 自身が残したものを、選んだ範囲でサイズ付きで一覧にし、選んだものをボタン 1 つで片付けます（後述）。 |
 | 設定 | TAKT の更新と管理 SDK、`runtime.yaml` のプロファイルと割り当て、`config.yaml`。 |
 
@@ -101,6 +101,7 @@ TAKT のディレクターはマシンの daemon に属し、1 人で全リポ�
 
 - ディレクターとマネージャーが設定したプロバイダで動けるか、必要なプロバイダが入っているか。足りないものにはインストールボタンがあります（`takt install <sdk>` をジョブとして実行し、出力を表示）。設定 → 更新 → 管理 SDK と同じです。
 - ディレクターは TAKT 自身のフォルダからプロバイダを決めます。そのため `~/.takt/.takt/runtime.yaml`（`~/.takt` のプロジェクト層で、独自の `provider.defaults` を持つ）でディレクターだけのプロバイダ・モデル・`effort` などを設定でき、マネージャーは `~/.takt/runtime.yaml` と各リポジトリの設定を使います。ページはディレクターをこの層から、マネージャーをグローバルのファイルから表示します。
+- ディレクターとマネージャーのエフォート: それぞれの横の選択（チャットの「エフォート」でも）。その役のプロバイダとモデルにそのエフォートを付けた runtime プロファイル（`~/.takt/.takt/runtime.yaml` の `podium-director`、`~/.takt/runtime.yaml` の `podium-manager`）を書き、対話モードのエージェント（`provider.targets.internal_agents.assistant`）をそれに向けます。「既定に戻す」で消し、前の向き先に戻します。TAKT にはマネージャーだけの席がないので、マネージャーのエフォートは対話モード（assistant）のものです。`takt` の対話モードと、`~/.takt/.takt/runtime.yaml` で自分の設定を持たないディレクターも同じものを使います。書く前に TAKT のスキーマで確かめ、`runtime.yaml.bak.<日時>` を残します。開いているチャットには次のメッセージから効きます。
 - リポジトリをまたいで、人を待っている質問すべて。ここ（または受信箱タブ）で答えます。新しい質問は bb の通知で知らせます。
 - ディレクターが知っているマネージャー、そのゴール（出どころ、質問に答えるのは誰か）、各プロジェクトへのリンク、マネージャーの用意と取り外し、ゴールの質問をディレクターに任せる・取り戻す（TAKT の決まりどおり、ディレクターへの依頼として送ります）。
 - ディレクターからマネージャーへの依頼と、ディレクターの通知。
@@ -145,13 +146,14 @@ TAKT のディレクターはマシンの daemon に属し、1 人で全リポ�
 | `features/tasks/` | 3 か所すべて | タスクの操作。`bridge.ts` は短命の子プロセスで TAKT の内部を動かす |
 | `features/live/` | 3 か所すべて | 実行中の様子、使用量、通知、バッジ、全体 |
 | `features/manager/` | 3 か所すべて | ゴール、daemon、ターミナルの TUI、PR の流れ |
-| `features/workflows/` | 3 か所すべて | ワークフローの閲覧、チェック、eject、facet、repertoire |
+| `features/workflows/` | 3 か所すべて | ワークフローの閲覧、チェック、eject、facet、repertoire。ワークフローの作成（`maker-worker.ts` の Workflow Maker ジョブ、取り込み、`takt workflow init`） |
 | `features/settings/` | 3 か所すべて | `runtime.yaml`、`config.yaml`、Pi のモデルと拡張 |
 | `features/update/` | 3 か所すべて | TAKT の更新、ロールバック、管理 SDK |
 | `features/advisor/` | 3 か所すべて | 実行前の最適化: レビューのジョブ、適用 / 分割 / 並べ替え、タスクをディレクターに渡す |
 | `features/inbox/` | 3 か所すべて | 受信箱タブ: 判断の収集、推奨のジョブ（`worker.ts`）、カードの山 |
 | `features/sweep/` | 3 か所すべて | お掃除タブ: 範囲内で TAKT が残したものを調べ、選んだものを削除 |
 | `features/attach/`、`lib/attach-ui.tsx` | 3 か所すべて | 指示に付ける画像と動画: タスクのクローンへの分割アップロード、添付ボタンと一覧 |
+| `lib/role-effort.mjs` | プロジェクトのマシン | ディレクターとマネージャーのエフォートを `runtime.yaml` に書く（ページとチャット） |
 | `features/director/` | 3 か所すべて | 全体タブのディレクター、作業状態と片付け（`work.ts`）、バッジ（`work-ui.tsx`）、1 つだけのチャットスレッド。`bridge.ts` は子プロセスで TAKT のディレクターの状態を読む |
 | `bin/takt-conversation-acp-bb*`、`bin/takt-director-acp-bb`、`bin/takt-manager-acp-bb` | プロジェクトのマシン | TAKT Director / Manager のチャット |
 | `bin/takt-acp-bb*` | プロジェクトのマシン | bb のチャットエージェントとしての TAKT（後述） |
@@ -213,6 +215,7 @@ TAKT のスレッドは、bb の worktree ではなく**プロジェクトのチ
 - どちらのチャットも、bb がセッションを開いたときではなく、最初のメッセージでつながります（bb はプロバイダを調べるためにセッションを開くことがあるため）。
 - プロバイダ: TAKT はディレクターを Claude か OpenCode（ツールの許可リストが厳しいため）でだけ、マネージャーを Claude、Codex、OpenCode（構造化出力、stdio の MCP）で動かします。どちらも既定は `runtime.yaml` の対話モード（assistant）のプロバイダです。チャットの「プロバイダ」の選択で、つなぐたびに上書きできます（`takt manager --provider` と同じ）。選択は `~/.bb-plugin-takt/conversation-agents.json` に保存されます。bb はこの選択をスレッドのモデルとして表示します。`agent_chat` は保存した選択を新しいスレッドのモデルとして渡すので、bb が前に覚えていたものを当てはめることはありません。
 - TAKT は管理 SDK（`takt install claude-sdk` / `codex` / `opencode`、`~/.takt/<sdk>/` の下）があるときだけプロバイダを動かします。選択では入っていないものに「未導入」と出ます。メッセージを送れないとき（プロバイダがその役割を担えない、SDK がない、モデルの指定が必要）は、チャットがフォームで尋ねます: どのプロバイダを使うか（インストール状態とサイズ付き）、インストールするか（`takt install <sdk>` をチャット内でツール呼び出しとして出力付きで実行。停止で中止）、OpenCode のモデル。そのあと送ります。プロバイダへのサインインは別です。
+- 選んだプロバイダが `runtime.yaml` のものと同じなら上書きとして送らないので、そのモデルとオプション（エフォート）が効いたままです。
 - プロバイダを上書きすると `runtime.yaml` のモデルは使いません。Claude と Codex はそれぞれの既定を使い、OpenCode は `provider/model` が必要です（例は `opencode models` から）。`/model` は選んだプロバイダのモデルを表示・変更し（`/model opencode/big-pickle`、`/model default`）、`conversation-agents.json` の `models` に保存します。ディレクターのページからの依頼もこれを使います。
 - `--self-check` は `{ok, mode, taktRoot, taktVersion, errors}` を出力します。更新の画面は TAKT の更新後にこれを実行します。
 

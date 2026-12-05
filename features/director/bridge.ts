@@ -67,21 +67,62 @@ async function context() {
   return { configDirectory };
 }
 
+// The effort in TAKT's resolved provider options (claude.effort, codex.reasoningEffort, pi.thinkingLevel…).
+function effortOf(providerOptions) {
+  if (!providerOptions || typeof providerOptions !== "object") return null;
+  for (const key of Object.keys(providerOptions)) {
+    const value = providerOptions[key];
+    if (!value || typeof value !== "object") continue;
+    const effort = value.effort || value.reasoningEffort || value.thinkingLevel;
+    if (typeof effort === "string" && effort !== "") return effort;
+  }
+  return null;
+}
+
+// What the role's assistant seat resolves to from a directory, with an optional
+// override: { provider, model, effort, error }.
+async function resolveRole(directory, overrides) {
+  const assistant = await load("features/interactive/assistantConfig.js");
+  try {
+    const resolved = assistant.resolveAssistantProviderModel(directory, overrides);
+    return { provider: resolved.provider || null, model: resolved.model || null, effort: effortOf(resolved.providerOptions), error: null };
+  } catch (error) {
+    return { provider: null, model: null, effort: null, error: message(error) };
+  }
+}
+
+// The override the chat sends (lib/role-effort.mjs chatOverride): a provider
+// runtime.yaml already gives the role is not sent, since TAKT would drop that
+// profile's options (the effort); a different model for it still is.
+function overrideFor(mode, runtime) {
+  const provider = chatProvider(mode);
+  if (!provider) return undefined;
+  const model = chatModel(mode, provider);
+  if (runtime && runtime.provider === provider) return model && model !== runtime.model ? { model: model } : undefined;
+  return model ? { provider: provider, model: model } : { provider: provider };
+}
+
 async function providerStatus(configDirectory) {
   const providers = await load("infra/providers/index.js");
-  const assistant = await load("features/interactive/assistantConfig.js");
   // The director resolves from TAKT's own directory (so ~/.takt/.takt/runtime.yaml
   // applies to it alone); a manager from its repository, shown here with the
   // global files only (resolved from a directory without .takt/).
-  const resolveFrom = (directory) => {
-    try {
-      return assistant.resolveAssistantProviderModel(directory).provider || null;
-    } catch (error) {
-      return null;
-    }
-  };
-  const configured = resolveFrom(configDirectory);
-  const managerConfigured = resolveFrom(os.tmpdir());
+  const directorRuntime = await resolveRole(configDirectory);
+  const managerRuntime = await resolveRole(os.tmpdir());
+  const directorOverride = overrideFor("director", directorRuntime);
+  const managerOverride = overrideFor("manager", managerRuntime);
+  const directorUsed = directorOverride ? await resolveRole(configDirectory, directorOverride) : directorRuntime;
+  const managerUsed = managerOverride ? await resolveRole(os.tmpdir(), managerOverride) : managerRuntime;
+  const effortInfo = (runtime, override, used) => ({
+    runtimeProvider: runtime.provider,
+    runtimeModel: runtime.model,
+    current: used.effort,
+    // The chat runs another provider than runtime.yaml gives: TAKT drops the profile's options.
+    dropped: Boolean(override && override.provider),
+    error: used.error || runtime.error,
+  });
+  const configured = directorRuntime.provider;
+  const managerConfigured = managerRuntime.provider;
   const check = (name, mode) => {
     if (!name) return false;
     try {
@@ -103,10 +144,25 @@ async function providerStatus(configDirectory) {
   const installed = (name) => Boolean(name) && (!sdk[name] || sdk[name].state !== "missing");
   return {
     configured: configured,
-    director: { chat: directorChat, effective: directorChat || configured, ok: check(directorChat || configured, "director"), installed: installed(directorChat || configured), choices: DIRECTOR_PROVIDERS },
-    manager: { chat: managerChat, effective: managerChat || managerConfigured, ok: check(managerChat || managerConfigured, "manager"), installed: installed(managerChat || managerConfigured), choices: MANAGER_PROVIDERS },
+    configDirectory: configDirectory,
+    director: { chat: directorChat, effective: directorChat || configured, ok: check(directorChat || configured, "director"), installed: installed(directorChat || configured), choices: DIRECTOR_PROVIDERS, effort: effortInfo(directorRuntime, directorOverride, directorUsed) },
+    manager: { chat: managerChat, effective: managerChat || managerConfigured, ok: check(managerChat || managerConfigured, "manager"), installed: installed(managerChat || managerConfigured), choices: MANAGER_PROVIDERS, effort: effortInfo(managerRuntime, managerOverride, managerUsed) },
     sdk: sdk,
   };
+}
+
+// After the page wrote a role's effort: what TAKT resolves for it now. Throws
+// when TAKT cannot resolve it any more (the caller puts the old file back).
+async function roleCheck() {
+  const { configDirectory } = await context();
+  const mode = input.role === "director" ? "director" : "manager";
+  const directory = mode === "director" ? configDirectory : os.tmpdir();
+  const runtime = await resolveRole(directory);
+  if (runtime.error) throw new Error(runtime.error);
+  const override = overrideFor(mode, runtime);
+  const used = override ? await resolveRole(directory, override) : runtime;
+  if (used.error) throw new Error(used.error);
+  return { configDirectory: configDirectory, provider: used.provider, model: used.model, effort: used.effort, dropped: Boolean(override && override.provider) };
 }
 
 // Whether each provider's managed SDK (~/.takt/<sdk>/, what takt install puts
@@ -334,7 +390,8 @@ async function tell() {
   if (status.director.chat === "opencode" && !model) {
     return { accepted: false, operationId: null, message: tr("opencode はモデルの指定が必要です。ディレクターのチャットで /model provider/model を指定してください", "opencode needs a model. Specify one in the Director chat with /model provider/model") };
   }
-  const overrides = status.director.chat ? (model ? { provider: status.director.chat, model: model } : { provider: status.director.chat }) : undefined;
+  // As the chat sends it: overriding a provider runtime.yaml already gives would drop the director's effort.
+  const overrides = overrideFor("director", await resolveRole(configDirectory));
   const client = new ipc.ConversationIpcClient({ kind: "daemon" }, overrides);
   try {
     await client.connect();
@@ -352,9 +409,11 @@ async function tell() {
   }
 }
 
-function chatOverrides(mode) {
-  const provider = chatProvider(mode);
-  return provider ? { provider: provider } : undefined;
+// The override for a conversation, as its chat sends it (the director resolves
+// from TAKT's directory, a repository's manager from the repository).
+async function chatOverrides(mode, configDirectory, repositoryDirectory) {
+  const directory = mode === "director" ? configDirectory : repositoryDirectory || os.tmpdir();
+  return overrideFor(mode, await resolveRole(directory));
 }
 
 /** Goal proposals waiting in any director / manager conversation (read from disk: no daemon). */
@@ -413,7 +472,9 @@ async function decideProposal() {
   const identity = assignment.kind === "daemon" ? { kind: "daemon" }
     : assignment.kind === "workspace" ? { kind: "workspace", workspaceId: assignment.workspaceId }
     : { kind: "repository", repositoryDirectory: assignment.repositoryDirectory };
-  const client = new ipc.ConversationIpcClient(identity, chatOverrides(identity.kind === "daemon" ? "director" : "manager"));
+  const { configDirectory } = await context();
+  const overrides = await chatOverrides(identity.kind === "daemon" ? "director" : "manager", configDirectory, identity.repositoryDirectory);
+  const client = new ipc.ConversationIpcClient(identity, overrides);
   try {
     await client.connect();
     const until = Date.now() + 10000;
@@ -562,6 +623,8 @@ async function run() {
       return decideProposal();
     case "overview":
       return overview();
+    case "role_check":
+      return roleCheck();
     case "history":
       return history();
     case "history_get":

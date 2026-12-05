@@ -51,6 +51,44 @@ export function workflowsRpcHandlers(api: ServerApi): RpcHandlersFor<typeof work
       publishChanged(project.root);
       return result;
     },
+    workflow_init: async ({ projectId, ...fields }) => {
+      const project = await resolveProject(projectId);
+      const result = await host.call("workflow_init", { cwd: project.root, ...fields }, { hostId: project.hostId, timeoutMs: 150_000 });
+      publishChanged(project.root);
+      return result;
+    },
+    maker_state: async ({ projectId }) => {
+      const project = await resolveProject(projectId);
+      return host.call("maker_state", { cwd: project.root }, { hostId: project.hostId });
+    },
+    maker_start: async ({ projectId, base, request }) => {
+      const project = await resolveProject(projectId);
+      return host.call("maker_start", { cwd: project.root, base, request }, { hostId: project.hostId });
+    },
+    maker_stop: async ({ projectId }) => {
+      const project = await resolveProject(projectId);
+      return host.call("maker_stop", { cwd: project.root }, { hostId: project.hostId });
+    },
+    maker_read: async ({ projectId, id, file }) => {
+      const project = await resolveProject(projectId);
+      return host.call("maker_read", { cwd: project.root, id, file }, { hostId: project.hostId });
+    },
+    maker_install_preview: async ({ projectId, id, global }) => {
+      const project = await resolveProject(projectId);
+      return host.call("maker_install_preview", { cwd: project.root, id, global }, { hostId: project.hostId, timeoutMs: 60_000 });
+    },
+    maker_install: async ({ projectId, id, global, overwrite }) => {
+      const project = await resolveProject(projectId);
+      const result = await host.call("maker_install", { cwd: project.root, id, global, overwrite }, { hostId: project.hostId, timeoutMs: 60_000 });
+      publishChanged(project.root);
+      return result;
+    },
+    maker_delete: async ({ projectId, id }) => {
+      const project = await resolveProject(projectId);
+      const result = await host.call("maker_delete", { cwd: project.root, id }, { hostId: project.hostId });
+      publishChanged(project.root);
+      return result;
+    },
   };
 }
 

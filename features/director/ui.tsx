@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { EmptyState, ErrorLine, errorText, formatTime, LoadingState, PROJECT_KEY, Section, Select, str, useAction, MOBILE_PAGE_CLASS, WRAP_TEXT_CLASS, type Json, type Rpc, useCachedState } from "../../lib/ui";
-import type { DirectorConversation, DirectorGoal, DirectorHistory, DirectorInquiry, DirectorManager, DirectorOverview } from "./contract";
+import type { DirectorConversation, DirectorGoal, DirectorHistory, DirectorInquiry, DirectorManager, DirectorOverview, RoleEffort } from "./contract";
 import type { UpdateJobStatus } from "../update/contract";
 import { tr, useLang } from "../../lib/i18n";
 import { lang } from "../../lib/lang";
@@ -146,7 +146,7 @@ function useDirectorOverviewFor(rpc: Rpc, projectId: string | null, refreshKey: 
   const [overview, setOverview] = useCachedState<DirectorOverview>(projectId ? `director:overview:${projectId}` : null);
   useEffect(() => {
     if (!projectId) return;
-    rpc.call("director_overview", { projectId }).then(setOverview, () => setOverview({ managers: [], errors: [], providers: { configured: null, director: { chat: null, effective: null, ok: false, installed: false, choices: [] }, manager: { chat: null, effective: null, ok: false, installed: false, choices: [] }, sdk: {} } }));
+    rpc.call("director_overview", { projectId }).then(setOverview, () => setOverview({ managers: [], errors: [], providers: { configured: null, configDirectory: null, director: { chat: null, effective: null, ok: false, installed: false, choices: [] }, manager: { chat: null, effective: null, ok: false, installed: false, choices: [] }, sdk: {} } }));
   }, [rpc, projectId, refreshKey]);
   return { overview };
 }
@@ -406,6 +406,65 @@ function ProviderChoices({
   );
 }
 
+const EFFORT_DEFAULT = "default";
+
+/**
+ * The role's reasoning effort, saved to runtime.yaml as a profile of the
+ * plugin's own (lib/role-effort.mjs). "Default" leaves it to runtime.yaml.
+ */
+function EffortPicker({ effort, busy, onChange }: { effort: RoleEffort | undefined; busy: boolean; onChange: (value: string | null) => void }) {
+  if (!effort) return null;
+  const label = tr("推論の強さ（effort）", "Reasoning effort");
+  if (effort.choices.length === 0) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        {tr(`effort: ${effort.current ?? "既定"}（${effort.provider ?? "未設定のプロバイダ"} では選べません）`, `effort: ${effort.current ?? "default"} (not available for ${effort.provider ?? "an unset provider"})`)}
+      </span>
+    );
+  }
+  const shown = effort.current ?? tr("プロバイダの既定", "provider default");
+  const defaultLabel = effort.configured ? tr(`既定に戻す（runtime.yaml の設定）`, "Back to runtime.yaml's setting") : tr(`既定（${shown}）`, `Default (${shown})`);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="text-xs text-muted-foreground">effort</span>
+      <Select
+        value={effort.configured ?? EFFORT_DEFAULT}
+        disabled={busy}
+        label={label}
+        className="h-7 text-xs max-md:pointer-coarse:h-9"
+        onChange={(next) => onChange(next === EFFORT_DEFAULT ? null : next)}
+        options={[{ value: EFFORT_DEFAULT, label: defaultLabel }, ...effort.choices.map((value) => ({ value, label: value }))]}
+      />
+      {busy ? <Icon name="Spinner" className="size-3.5 animate-spin text-muted-foreground" /> : null}
+    </span>
+  );
+}
+
+/** What choosing an effort for the role also changes, said before it is chosen. */
+function effortNote(role: "director" | "manager", effort: RoleEffort | undefined): string | null {
+  if (!effort || effort.choices.length === 0) return null;
+  const notes: string[] = [];
+  if (effort.dropped && !effort.configured && effort.provider) {
+    notes.push(
+      tr(
+        `チャットで ${effort.provider} を選んでいるため、runtime.yaml の effort は効いていません。選ぶと ${effort.provider} を runtime.yaml の${role === "director" ? "ディレクター用の設定" : " assistant 設定"}にも書きます。`,
+        `The chat runs ${effort.provider}, so runtime.yaml's effort does not apply now. Choosing one also writes ${effort.provider} to runtime.yaml's ${role === "director" ? "director setting" : "assistant setting"}.`,
+      ),
+    );
+  }
+  if (role === "manager") {
+    notes.push(
+      tr(
+        "マネージャーの effort は TAKT の assistant 設定（~/.takt/runtime.yaml）に入り、takt の対話モードと、専用の設定がないときのディレクターにも効きます（TAKT にマネージャー専用の設定がないため）。",
+        "The manager's effort goes into TAKT's assistant setting (~/.takt/runtime.yaml), which takt's conversation mode and a director without its own setting also use (TAKT has no manager-only setting).",
+      ),
+    );
+  } else if (!effort.owned) {
+    notes.push(tr("ディレクター専用の設定（~/.takt/.takt/runtime.yaml）はまだなく、マネージャーと同じ assistant 設定で動いています。", "The director has no setting of its own yet (~/.takt/.takt/runtime.yaml) and runs on the same assistant setting as the manager."));
+  }
+  return notes.join(" ");
+}
+
 function StatusCard({
   rpc,
   projectId,
@@ -428,8 +487,22 @@ function StatusCard({
 }) {
   const providers = overview?.providers;
   const install = useSdkInstall(rpc, projectId, onReload);
-  const row = (label: string, check: DirectorOverview["providers"]["director"] | undefined) => {
+  const effortAction = useAction();
+  const [effortNotice, setEffortNotice] = useState<string | null>(null);
+  const setEffort = (role: "director" | "manager", effort: string | null) =>
+    void effortAction.run(role, async () => {
+      setEffortNotice(null);
+      const result = await rpc.call("director_role_effort", { projectId, role, effort });
+      if (!result.ok) {
+        effortAction.setError(result.message);
+        return;
+      }
+      setEffortNotice(result.message);
+      onReload();
+    });
+  const row = (role: "director" | "manager", label: string, check: DirectorOverview["providers"]["director"] | undefined) => {
     const ready = check ? check.ok && check.installed : false;
+    const note = effortNote(role, check?.effort);
     return (
       <div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -438,7 +511,10 @@ function StatusCard({
           <span className="text-muted-foreground">
             {check ? `${check.effective ?? tr("未設定", "not set")}${check.chat ? tr("（チャットで選択）", " (chosen in chat)") : tr("（runtime.yaml の対話用設定）", " (conversation settings in runtime.yaml)")}` : tr("確認中…", "Checking…")}
           </span>
+          <EffortPicker effort={check?.effort} busy={effortAction.busy === role} onChange={(value) => setEffort(role, value)} />
         </div>
+        {note ? <p className={cn(WRAP_TEXT_CLASS, "ml-5 text-[11px] text-muted-foreground")}>{note}</p> : null}
+        {check?.effort?.error ? <p className={cn(WRAP_TEXT_CLASS, "ml-5 text-[11px] text-destructive")}>{check.effort.error}</p> : null}
         {check && providers && !ready ? <ProviderChoices check={check} sdk={providers.sdk} install={install} /> : null}
       </div>
     );
@@ -458,9 +534,11 @@ function StatusCard({
         </Button>
       </div>
       <div className="mt-2 space-y-1">
-        {row(tr("ディレクター", "Director"), providers?.director)}
-        {row(tr("マネージャー", "Manager"), providers?.manager)}
+        {row("director", tr("ディレクター", "Director"), providers?.director)}
+        {row("manager", tr("マネージャー", "Manager"), providers?.manager)}
       </div>
+      {effortNotice ? <p className={cn(WRAP_TEXT_CLASS, "mt-2 text-xs text-primary")}>{effortNotice}</p> : null}
+      <ErrorLine error={effortAction.error} />
       {providers && (!providers.director.ok || !providers.manager.ok || !providers.director.installed || !providers.manager.installed) ? (
         <p className="mt-2 text-xs text-muted-foreground">
           {tr(

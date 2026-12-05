@@ -287,11 +287,12 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
   );
 }
 
-export function Select({ value, onChange, options, label, className }: { value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; label: string; className?: string }) {
+export function Select({ value, onChange, options, label, className, disabled }: { value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; label: string; className?: string; disabled?: boolean }) {
   return (
     <select
       aria-label={label}
       value={value}
+      disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
       className={cn("h-8 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-sm max-md:pointer-coarse:h-9", className)}
     >

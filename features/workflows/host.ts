@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { HostHandlersFor } from "../../lib/contract-kit.js";
 import { callTaktJson, childEnv, hashKey, importTakt, stripAnsi, taktCommand, type HostContext } from "../../lib/host-lib.js";
 import {
@@ -18,6 +18,7 @@ import {
 } from "./contract.js";
 import { tr } from "../../lib/lang.js";
 import { parseJsonOutput, runTaktNode } from "../update/takt-node.js";
+import { installPreview, makerDelete, makerInstall, makerRead, makerStart, makerState, makerStop } from "./maker.js";
 
 // ---------------------------------------------------------------------------
 // TAKT internals (loaded from the installed dist/; every use is guarded)
@@ -29,7 +30,7 @@ const GITHUB_SPEC = /^github:[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._
 
 // The full workflow list is loaded in a child process instead (WORKFLOWS_INDEX_SCRIPT below).
 interface WorkflowResolverModule {
-  loadWorkflowByIdentifier(identifier: string, cwd: string): Obj | null;
+  loadWorkflowByIdentifier(identifier: string, cwd: string, options?: { resourceRoot?: string }): Obj | null;
 }
 interface CatalogModule {
   getFacetDirs(type: string, cwd: string): Array<{ dir: string; source: string }>;
@@ -59,6 +60,20 @@ function asSource(value: unknown): WorkflowSourceName | null {
 }
 
 /** Where a workflow file resolves from, judged by its path. */
+/**
+ * The Workflow Maker result folder (.takt/make/<id>/) that holds `path`, or
+ * null. TAKT reads such a workflow's facets only from inside that folder, so
+ * it loads with the folder as its resource root.
+ */
+function makeRootOf(path: string, cwd: string): string | null {
+  if (path === "" || !/\.ya?ml$/.test(path)) return null;
+  const makeDir = join(cwd, ".takt", "make");
+  const rel = relative(makeDir, resolve(path));
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return null;
+  const id = rel.split(sep)[0];
+  return id ? join(makeDir, id) : null;
+}
+
 function sourceOfPath(path: string, cwd: string): WorkflowSourceName | null {
   if (path === "") return null;
   if (path.includes(`${sep}.takt${sep}repertoire${sep}`)) return "repertoire";
@@ -271,19 +286,26 @@ async function workflowDetail(cwd: string, name: string, signal: AbortSignal): P
   }
   const path = view?.path || (name.includes("/") ? name : "");
 
+  const makeRoot = makeRootOf(path || name, cwd);
   let config: Obj | null = null;
   try {
-    config = (await resolverModule()).loadWorkflowByIdentifier(path || name, cwd);
+    config = (await resolverModule()).loadWorkflowByIdentifier(path || name, cwd, makeRoot ? { resourceRoot: makeRoot } : undefined);
   } catch {
     config = null;
   }
   if (config) {
+    // A call by relative path (./sub.yaml), when takt-mcp did not say where it resolves.
+    for (const step of Array.isArray(config.steps) ? (config.steps as Obj[]) : []) {
+      const call = text(step.call);
+      if (path !== "" && /^\.\.?\//.test(call) && /\.ya?ml$/.test(call) && !callPaths.has(text(step.name))) callPaths.set(text(step.name), resolve(dirname(path), call));
+    }
     const sub = config.subworkflow as Obj | undefined;
     const monitors = Array.isArray(config.loopMonitors) ? (config.loopMonitors as Obj[]) : [];
     return {
       name: text(config.name) || name,
       path,
-      source: sourceOfPath(path, cwd),
+      // A Workflow Maker result is not installed anywhere yet.
+      source: makeRoot ? null : sourceOfPath(path, cwd),
       description: text(config.description),
       initialStep: text(config.initialStep) || null,
       maxSteps: typeof config.maxSteps === "number" ? config.maxSteps : null,
@@ -559,5 +581,21 @@ export function workflowsHostHandlers(): HostHandlersFor<typeof workflowsHostMet
       if (!SCOPE.test(scope)) throw new Error(tr("@owner/repo の形で指定してください", "Use the form @owner/repo"));
       return runTakt(context, ["repertoire", "remove", scope], cwd, "y\n");
     },
+    workflow_init: async ({ cwd, name, description, steps, template, global }, context) => {
+      const args = ["workflow", "init", name, "--steps", String(steps), "--template", template];
+      if (description.trim() !== "") args.push("--description", description.trim());
+      if (global) args.push("--global");
+      const result = await runTakt(context, args, cwd);
+      const created = /Created workflow scaffold: (.+)/.exec(result.output)?.[1]?.trim() ?? null;
+      const path = result.exitCode === 0 ? (created ?? join(global ? globalDir() : join(cwd, ".takt"), "workflows", `${name}.yaml`)) : null;
+      return { ...result, path: path ? path.split(sep).join("/") : null };
+    },
+    maker_state: ({ cwd }, context) => makerState(context, cwd),
+    maker_start: ({ cwd, base, request }, context) => makerStart(context, cwd, base, request),
+    maker_stop: ({ cwd }, context) => makerStop(context, cwd),
+    maker_read: ({ cwd, id, file }, context) => makerRead(context, cwd, id, file),
+    maker_install_preview: ({ cwd, id, global }) => installPreview(cwd, id, global),
+    maker_install: ({ cwd, id, global, overwrite }, context) => makerInstall(context, cwd, id, global, overwrite),
+    maker_delete: ({ cwd, id }, context) => makerDelete(context, cwd, id),
   };
 }
