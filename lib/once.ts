@@ -37,6 +37,7 @@ export const MUTATING_RPCS = [
   "daemon_start", "daemon_stop", "pr_job_start", "pr_job_stop",
   "inbox_act",
   "director_tell", "director_answer", "director_role_effort",
+  "onboarding_setup", "onboarding_project_init",
   "runtime_save", "runtime_apply", "config_apply", "config_save",
   "update_start", "sdk_start",
   "workflow_eject", "repertoire_add", "repertoire_remove",

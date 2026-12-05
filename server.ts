@@ -22,6 +22,7 @@ import { sweepRpcHandlers } from "./features/sweep/server.js";
 import { tasksRpcMethods } from "./features/tasks/contract.js";
 import { tasksRpcHandlers } from "./features/tasks/server.js";
 import { updateRpcMethods } from "./features/update/contract.js";
+import { onboardingRpcMethods } from "./features/onboarding/contract.js";
 import { advisorRpcMethods } from "./features/advisor/contract.js";
 import { attachRpcMethods } from "./features/attach/contract.js";
 import { attachRpcHandlers } from "./features/attach/server.js";
@@ -34,6 +35,7 @@ import { workSetup } from "./features/director/work.js";
 import { inboxRpcMethods } from "./features/inbox/contract.js";
 import { inboxRpcHandlers } from "./features/inbox/server.js";
 import { updateRpcHandlers, updateSetup } from "./features/update/server.js";
+import { onboardingRpcHandlers } from "./features/onboarding/server.js";
 import { workflowsRpcMethods } from "./features/workflows/contract.js";
 import { workflowsRpcHandlers, workflowsSetup } from "./features/workflows/server.js";
 import { tr } from "./lib/lang.js";
@@ -107,6 +109,7 @@ export const rpcContract = defineRpcContract({
   ...workflowsRpcMethods,
   ...managerRpcMethods,
   ...updateRpcMethods,
+  ...onboardingRpcMethods,
   ...advisorRpcMethods,
   ...directorRpcMethods,
   ...inboxRpcMethods,
@@ -257,6 +260,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...workflowsRpcHandlers(api),
     ...managerRpcHandlers(api),
     ...updateRpcHandlers(api),
+    ...onboardingRpcHandlers(api),
     ...advisorRpcHandlers(api),
     ...directorRpcHandlers(api),
     ...inboxRpcHandlers(api),

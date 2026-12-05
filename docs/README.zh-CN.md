@@ -17,7 +17,7 @@
 ## 环境要求
 
 - bb 0.50 或更高版本。
-- 项目所在机器的 PATH 中有 `takt` 和 `takt-mcp`（TAKT 0.78 或更高版本）。插件会在那台机器上运行它们。
+- 项目所在机器的 PATH 中有 `takt` 和 `takt-mcp`（TAKT 0.78 或更高版本）。插件会在那台机器上运行它们。没有它们，或尚未完成 TAKT 的首次设置时，页面会打开“入门”（见下文）。
 - 支持 Windows / macOS / Linux。`takt` 和 `takt-acp` 由插件自己查找（PATH 与 Windows 的 `PATHEXT`、npm 全局布局、mise shim，或 `TAKT_ROOT`），不经过 shell，因此 Windows 不需要 `/bin/sh`。耗时作业（`takt run` / `takt watch`、`takt merge`、`takt install`、npm 安装）在 Windows 上由一个小型 Node 启动器直接运行，而不是 shell 脚本；停止会结束作业的整个进程树，`takt` 以及它启动的任务都会一起停止。Windows 没有 SIGINT，所以被停止的作业不会自己完成收尾。`takt` 和 `takt-mcp` 在 Windows 上是 npm 的 `.cmd` shim，不经过 shell 无法启动，所以插件用 Node 直接运行它们的 JavaScript 入口（只用 npm 安装即可，不需要 mise）；进程的命令行（谁持有 daemon 或项目的运行锁）从 Win32_Process 读取，而不是 `ps`。在 Windows 上 TAKT 加载全部 workflow 可能需要几十秒，因此“工作流”标签页在单独的进程中加载列表，并使用更长的时限。
 - 聊天功能：需要把 TAKT 注册为 bb 的 ACP 代理（见下文）。
 - 可选：`gh`（用于选择 PR），push-notifications 插件（用于通知）。
@@ -50,6 +50,7 @@ TAKT 的所有功能都在侧边栏一个入口背后的同一个页面里。收
 
 | 标签页 | 功能 |
 |---|---|
+| 入门（はじめに） | 当项目所在机器或项目中的 TAKT 尚未就绪时显示在最前面（也可从设置中打开）。依次为：TAKT 本身（在 bb 终端中运行 `npm install -g takt`；版本过旧则到 设置 → 更新）、TAKT 的首次设置——TAKT 首次运行时在终端中询问的语言、provider 和模型（通过插件运行时没有 TTY，因此不会询问）——以表单形式写入 `~/.takt/config.yaml` 和 runtime.yaml 的默认 profile、provider 的托管 SDK（`takt install <sdk>`）或 CLI、登录（终端，或通过与 TAKT 的第一次聊天确认）、项目中的 `.takt/` 和 git，以及第一个任务。没有 TAKT 或尚未设置的机器会自动打开此视图。 |
 | 收件箱（受信箱） | 跨项目汇总 TAKT 等待你做出的所有决定（见下文）。 |
 | 总览（全体） | director（状态、每个 manager 及其工作状态、委派和通知；见下文），以及所有使用 TAKT 的 bb 项目，按需要处理的程度排序。 |
 | 任务（タスク） | 任务列表和详情：步骤、报告、日志、运行中步骤的实时进度、token 和费用、失败原因。与 `takt list` 相同的按状态操作：停止、标记为失败、从指定步骤重新入队、追加指示、编辑待执行的指示、diff、试合并、从 root 合并、pull、合并、创建 PR、删除；在 bb 线程（Claude Code、Codex、Pi 或 TAKT）中打开任务的 worktree。可指定工作流、worktree、PR、分支和 issue 的新任务。`takt run` / `takt watch` 运行器。运行前优化（见下文）。 |
@@ -149,6 +150,7 @@ TAKT 的 director 属于一台机器的 daemon——一个 director 统领所有
 | `features/workflows/` | 三处 | 工作流浏览、检查、eject、facet、repertoire；创建工作流（`maker-worker.ts` 中的 Workflow Maker 任务、安装、`takt workflow init`） |
 | `features/settings/` | 三处 | `runtime.yaml`、`config.yaml`、Pi 的模型和扩展 |
 | `features/update/` | 三处 | TAKT 更新、回滚、托管 SDK |
+| `features/onboarding/` | 三处 | 入门：项目所在机器上 TAKT 的状态、无需终端的首次设置、项目的 `.takt/` |
 | `features/advisor/` | 三处 | 运行前优化：审查任务、应用 / 拆分 / 重排；把任务交给 director |
 | `features/inbox/` | 三处 | 收件箱标签页：收集决定、建议任务（`worker.ts`）、卡片堆 |
 | `features/sweep/` | 三处 | 清理标签页：在范围内扫描 TAKT 留下的东西并删除选中的项 |

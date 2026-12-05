@@ -9,6 +9,10 @@ not made or endorsed by the TAKT authors.
 ## What you get
 
 - A **TAKT Podium** page in the left sidebar, in Japanese or English:
+  - **Get started**: while TAKT is not ready, the steps to get there on the
+    project's machine — install TAKT, answer its first-run setup (language,
+    provider, model) in a form, install the provider's SDK, sign in, start
+    using it in the project — and a first task.
   - **Inbox**: what TAKT is waiting on you for, across projects — goal
     proposals, questions with their options, pre-run recommendations and
     notices — answered in place. Images and videos a question points to are
