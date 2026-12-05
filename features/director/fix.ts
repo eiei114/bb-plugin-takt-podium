@@ -3,7 +3,7 @@
 // project's default agent — runtime.yaml's provider.defaults, as TAKT's own
 // non-workflow agents use it — in an ordinary bb thread.
 import type { ServerApi } from "../../lib/server-api.js";
-import { TAKT_PROVIDER_ID } from "../../lib/server-api.js";
+import { CLAUDE_CODE_PROVIDER_ID, TAKT_PROVIDER_ID, threadProvider } from "../../lib/server-api.js";
 import { tr } from "../../lib/lang.js";
 
 /** TAKT provider → bb provider. Providers bb has no agent for go to the TAKT chat (its conversation-mode provider). */
@@ -11,14 +11,16 @@ function bbProvider(provider: string | null): string {
   if (!provider) return TAKT_PROVIDER_ID;
   if (provider === "pi") return "pi";
   if (provider === "codex") return "codex";
-  if (provider.startsWith("claude")) return "claude-code";
+  if (provider.startsWith("claude")) return CLAUDE_CODE_PROVIDER_ID;
   return TAKT_PROVIDER_ID;
 }
 
-const BB_NAME: Record<string, string> = { pi: "Pi", codex: "Codex", "claude-code": "Claude Code", [TAKT_PROVIDER_ID]: "TAKT" };
+const BB_NAME: Record<string, string> = { pi: "Pi", codex: "Codex", [CLAUDE_CODE_PROVIDER_ID]: "Claude Code", [TAKT_PROVIDER_ID]: "TAKT" };
 
 export interface FixAgent {
-  providerId: string;
+  /** null: bb's default agent (the machine's bb does not have the project's). */
+  providerId: string | null;
+  permissionMode?: "accept-edits";
   model: string | null;
   effort: string | null;
   label: string;
@@ -27,12 +29,20 @@ export interface FixAgent {
 export async function fixAgent(api: ServerApi, projectId: string, cwd?: string): Promise<FixAgent> {
   const project = await api.resolveProject(projectId);
   const agent = await api.host.call("director_default_agent", { cwd: cwd ?? project.root }, { hostId: project.hostId }).catch(() => null);
-  const providerId = bbProvider(agent?.provider ?? null);
+  const wanted = bbProvider(agent?.provider ?? null);
+  // As this machine's bb has it (Claude Code may be a Claude Profiles account; Pi takes no "accept-edits").
+  const { providerId, displayName, available, ...permission } = await threadProvider(api.bb, wanted, project.hostId);
+  if (available === false) {
+    // Not in this bb (the TAKT chat is a custom agent one adds to bb): any agent can fix the problem, so bb's default one.
+    const missing = BB_NAME[wanted] ?? wanted;
+    return { providerId: null, model: null, effort: null, label: tr(`bb の既定のエージェント（${missing} は bb にないため）`, `bb's default agent (${missing} is not available in bb)`) };
+  }
   // A model only means something to the agent it was configured for.
   const model = providerId === TAKT_PROVIDER_ID ? null : (agent?.model ?? null);
   const effort = providerId === TAKT_PROVIDER_ID ? null : (agent?.effort ?? null);
-  const label = [BB_NAME[providerId] ?? providerId, model, effort].filter(Boolean).join(" · ") + (providerId === TAKT_PROVIDER_ID && agent?.provider ? tr(`（${agent.provider} は bb にないため）`, ` (${agent.provider} is not available in bb)`) : "");
-  return { providerId, model, effort, label };
+  const name = providerId === wanted ? (BB_NAME[providerId] ?? displayName ?? providerId) : (displayName ?? providerId);
+  const label = [name, model, effort].filter(Boolean).join(" · ") + (providerId === TAKT_PROVIDER_ID && agent?.provider ? tr(`（${agent.provider} は bb にないため）`, ` (${agent.provider} is not available in bb)`) : "");
+  return { providerId, ...permission, model, effort, label };
 }
 
 function prompt(input: { title: string; problem: string; projectName: string; root: string; cwd: string }): string {
@@ -63,8 +73,8 @@ export async function fixWithAi(api: ServerApi, input: { projectId: string; cwd?
   const base = {
     projectId: project.id,
     environment: { type: "host" as const, hostId: project.hostId, workspace: { type: "unmanaged" as const, path: cwd } },
-    providerId: agent.providerId,
-    permissionMode: "accept-edits" as const,
+    ...(agent.providerId ? { providerId: agent.providerId } : {}),
+    ...(agent.permissionMode ? { permissionMode: agent.permissionMode } : {}),
     title: tr(`直す: ${input.title}`, `Fix: ${input.title}`).slice(0, 120),
     prompt: prompt({ title: input.title, problem: input.problem, projectName: project.name, root: project.root, cwd }),
   };

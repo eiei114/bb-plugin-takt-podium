@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { tr } from "../../lib/i18n";
-import { ErrorLine, errorText, formatTime, Textarea, useAction, WRAP_TEXT_CLASS, type Rpc } from "../../lib/ui";
+import { ErrorLine, errorText, formatTime, Textarea, useAction, useCachedState, WRAP_TEXT_CLASS, type Rpc } from "../../lib/ui";
 import type { AdvisorState, AdvisorTask } from "./contract";
-import { useAgentChat } from "../director/ui";
+import { ChatIcon, useAgentChat } from "../director/ui";
 
 const AUTO_KEY = "bb-plugin-takt.autoAdvise";
 
@@ -62,7 +62,8 @@ export interface Advisor {
 }
 
 export function useAdvisor(rpc: Rpc, projectId: string, refreshKey: number): Advisor {
-  const [state, setState] = useState<AdvisorState | null>(null);
+  // The last state shown for this project, while it is asked again (switching tabs remounts this).
+  const [state, setState] = useCachedState<AdvisorState>(`advisor:${projectId}`);
   const [error, setError] = useState<string | null>(null);
   const refresh = useCallback(() => {
     rpc.call("advisor_state", { projectId }).then(
@@ -72,7 +73,7 @@ export function useAdvisor(rpc: Rpc, projectId: string, refreshKey: number): Adv
       },
       (cause) => setError(errorText(cause)),
     );
-  }, [rpc, projectId]);
+  }, [rpc, projectId, setState]);
   useEffect(() => {
     refresh();
   }, [refresh, refreshKey]);
@@ -456,7 +457,8 @@ export function AdvisorCard({
       {handedOff ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>{handedOff}</span>
-          <Button size="sm" variant="outline" onClick={() => chat.open("director", projectId)}>
+          <Button size="sm" variant="outline" disabled={chat.isOpening("director")} onClick={() => chat.open("director", projectId)}>
+            {chat.isOpening("director") ? <ChatIcon opening /> : null}
             {tr("ディレクターを開く", "Open the director")}
           </Button>
         </div>

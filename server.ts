@@ -10,7 +10,7 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { TAKT_TOOLS } from "./contract.js";
 import { isReadingTool, MUTATING_RPCS, once, withAfter, withDedupe } from "./lib/once.js";
-import { createHostClient, createServerApi, DIRECTOR_PROVIDER_ID, MANAGER_PROVIDER_ID, TAKT_PROVIDER_ID, type ProjectRef } from "./lib/server-api.js";
+import { createHostClient, createServerApi, DIRECTOR_PROVIDER_ID, MANAGER_PROVIDER_ID, TAKT_PROVIDER_ID, threadProvider, type ProjectRef } from "./lib/server-api.js";
 import { liveRpcMethods } from "./features/live/contract.js";
 import { liveRpcHandlers, liveSetup } from "./features/live/server.js";
 import { managerRpcMethods } from "./features/manager/contract.js";
@@ -146,11 +146,13 @@ export default async function plugin(bb: BbPluginApi) {
       // worktree: TAKT writes .takt/tasks.yaml where it runs, and the page reads
       // the checkout. TAKT makes its own worktree for each task it executes.
       const project = await resolveProject(projectId);
+      // As this machine's bb has it (Claude Code may be a Claude Profiles account; Pi takes no "accept-edits").
+      const { providerId: provider, permissionMode } = await threadProvider(bb, providerId ?? TAKT_PROVIDER_ID, project.hostId);
       const thread = await bb.sdk.threads.spawn({
         projectId,
         environment: { type: "host", hostId: project.hostId, workspace: { type: "unmanaged", path: cwd ?? project.root } },
-        providerId: providerId ?? TAKT_PROVIDER_ID,
-        permissionMode: "accept-edits",
+        providerId: provider,
+        ...(permissionMode ? { permissionMode } : {}),
         ...(title === undefined ? {} : { title }),
         prompt,
       });
@@ -200,12 +202,13 @@ export default async function plugin(bb: BbPluginApi) {
       const provider = await host
         .call("director_chat_provider", { cwd: project.root, kind }, { hostId: project.hostId })
         .then((result) => result.provider, () => null);
+      const { providerId: chatProvider, permissionMode } = await threadProvider(bb, kind === "director" ? DIRECTOR_PROVIDER_ID : MANAGER_PROVIDER_ID, project.hostId);
       const spawnArgs = {
         projectId: project.id,
         // The manager chat attaches to the manager of the thread's checkout, so it starts there.
         environment: { type: "host" as const, hostId: project.hostId, workspace: { type: "unmanaged" as const, path: target } },
-        providerId: kind === "director" ? DIRECTOR_PROVIDER_ID : MANAGER_PROVIDER_ID,
-        permissionMode: "accept-edits" as const,
+        providerId: chatProvider,
+        ...(permissionMode ? { permissionMode } : {}),
         title,
         prompt: "/status",
       };

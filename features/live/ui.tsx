@@ -4,14 +4,14 @@
 // - useTaktBadge: the sidebar badge (running count; failures not yet seen).
 // - OverviewTab: TAKT state across every bb project.
 // - RunUsage: tokens and cost TAKT recorded for a run.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { experimental_useSidebarNavigation, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import type { ExperimentalBadge } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
-import { callTakt, EmptyState, ErrorLine, errorText, formatTime, Section, StatusBadge, str, TAKT_CHANGED, useCachedState } from "../../lib/ui";
+import { callTakt, EmptyState, ErrorLine, errorText, formatTime, LoadingState, Section, StatusBadge, str, TAKT_CHANGED, useCachedState } from "../../lib/ui";
 import type { Json, Rpc } from "../../lib/ui";
 import { tr, useLang } from "../../lib/i18n";
 import { LIVE_CHANGED } from "./contract";
@@ -86,23 +86,51 @@ interface Row extends TailLine {
   id: number;
 }
 
+interface LogCursor {
+  file: string | null;
+  offset: number;
+  step: string | null;
+  id: number;
+}
+
+/**
+ * A run's log as last shown (lines and where reading stopped), so opening the
+ * task again continues it instead of starting from an empty box and filling it.
+ */
+const liveLogs = new Map<string, { rows: Row[]; cursor: LogCursor }>();
+const MAX_KEPT_LOGS = 20;
+
+function keepLog(key: string, rows: Row[], cursor: LogCursor): void {
+  liveLogs.delete(key);
+  liveLogs.set(key, { rows, cursor: { ...cursor } });
+  while (liveLogs.size > MAX_KEPT_LOGS) {
+    const oldest = liveLogs.keys().next().value;
+    if (oldest === undefined) break;
+    liveLogs.delete(oldest);
+  }
+}
+
 /** Shown inside a running task's detail. */
 export function LiveRunPanel({ rpc, projectId, runSlug }: { rpc: Rpc; projectId: string; runSlug: string }) {
-  const [summary, setSummary] = useState<Json | null>(null);
-  const [tail, setTail] = useState<LiveTail | null>(null);
-  const [rows, setRows] = useState<Row[]>([]);
+  // The run's state as last shown, while it is asked again (opening the task again, switching tabs).
+  const [summary, setSummary] = useCachedState<Json>(`live:run:${projectId}:${runSlug}`);
+  const [tail, setTail] = useCachedState<LiveTail>(`live:tail:${projectId}:${runSlug}`);
+  const logKey = `${projectId}:${runSlug}`;
+  const [rows, setRows] = useState<Row[]>(() => liveLogs.get(logKey)?.rows ?? []);
+  const rowsRef = useRef(rows);
   const [error, setError] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);
-  const cursor = useRef<{ file: string | null; offset: number; step: string | null; id: number }>({ file: null, offset: 0, step: null, id: 0 });
+  const cursor = useRef<LogCursor>({ file: null, offset: 0, step: null, id: 0 });
   const logRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const now = useNow(1000, !ended);
 
   useEffect(() => {
-    cursor.current = { file: null, offset: 0, step: null, id: 0 };
-    setRows([]);
-    setSummary(null);
-    setTail(null);
+    // Continue the log shown last time for this run, or start it.
+    const kept = liveLogs.get(logKey);
+    cursor.current = kept ? { ...kept.cursor } : { file: null, offset: 0, step: null, id: 0 };
+    rowsRef.current = kept?.rows ?? [];
+    setRows(rowsRef.current);
     setEnded(false);
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -132,8 +160,12 @@ export function LiveRunPanel({ rpc, projectId, runSlug }: { rpc: Rpc; projectId:
         cursor.current.file = next.file;
         cursor.current.offset = next.offset;
         cursor.current.step = next.step;
-        if (next.reset) setRows(added.slice(-MAX_LINES));
-        else if (added.length > 0) setRows((current) => [...current, ...added].slice(-MAX_LINES));
+        const nextRows = next.reset ? added.slice(-MAX_LINES) : added.length > 0 ? [...rowsRef.current, ...added].slice(-MAX_LINES) : rowsRef.current;
+        if (nextRows !== rowsRef.current) {
+          rowsRef.current = nextRows;
+          setRows(nextRows);
+        }
+        keepLog(logKey, nextRows, cursor.current);
         finished = str(run.status) !== "running";
       } catch (cause) {
         if (cancelled) return;
@@ -150,7 +182,7 @@ export function LiveRunPanel({ rpc, projectId, runSlug }: { rpc: Rpc; projectId:
       cancelled = true;
       if (timer !== null) clearTimeout(timer);
     };
-  }, [rpc, projectId, runSlug]);
+  }, [rpc, projectId, runSlug, logKey, setSummary, setTail]);
 
   useEffect(() => {
     const element = logRef.current;
@@ -158,7 +190,7 @@ export function LiveRunPanel({ rpc, projectId, runSlug }: { rpc: Rpc; projectId:
   }, [rows]);
 
   if (summary === null) {
-    return error ? <ErrorLine error={error} /> : <p className="mt-3 text-xs text-muted-foreground">{tr("実行状況を読み込み中…", "Loading run status…")}</p>;
+    return error ? <ErrorLine error={error} /> : <LoadingState inline className="mt-3">{tr("実行状況を読み込み中…", "Loading run status…")}</LoadingState>;
   }
 
   const path = ((summary.currentStepPath as Json[] | undefined) ?? []).map((part) => str(part.step)).filter((part) => part !== "");
@@ -359,13 +391,18 @@ export function OverviewTab({ rpc, onOpenProject, onCleanup }: { rpc: Rpc; onOpe
     markSeen();
   }, []);
   // Projects you no longer follow: hidden here (the plugin's storage only); nothing is deleted.
-  const [archived, setArchived] = useState<Set<string>>(new Set());
+  // Until they are known the list waits, so archived projects do not show and then vanish.
+  const [archivedIds, setArchivedIds] = useCachedState<string[]>("archived:projects");
+  const archived = useMemo(() => new Set(archivedIds ?? []), [archivedIds]);
   const [showArchived, setShowArchived] = useState(false);
   useEffect(() => {
-    rpc.call("archive_get", { scope: "projects" }).then((result) => setArchived(new Set(result.ids)), () => undefined);
-  }, [rpc]);
+    rpc.call("archive_get", { scope: "projects" }).then(
+      (result) => setArchivedIds(result.ids),
+      () => setArchivedIds((current) => current ?? []),
+    );
+  }, [rpc, setArchivedIds]);
   const setArchive = (id: string, value: boolean) =>
-    void rpc.call("archive_set", { scope: "projects", ids: [id], archived: value }).then((result) => setArchived(new Set(result.ids)), () => undefined);
+    void rpc.call("archive_set", { scope: "projects", ids: [id], archived: value }).then((result) => setArchivedIds(result.ids), () => undefined);
   const projects = (data?.projects ?? []).filter((project) => showArchived || !archived.has(project.id));
   const archivedCount = (data?.projects ?? []).filter((project) => archived.has(project.id)).length;
 
@@ -384,8 +421,8 @@ export function OverviewTab({ rpc, onOpenProject, onCleanup }: { rpc: Rpc; onOpe
         </Button>
       </div>
       <ErrorLine error={error} />
-      {data === null ? (
-        error ? null : <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>
+      {data === null || archivedIds === null ? (
+        error ? null : <LoadingState className="mt-3" />
       ) : data.projects.length === 0 ? (
         <EmptyState>{tr("TAKT を使っているプロジェクトはまだありません。", "No projects use TAKT yet.")}</EmptyState>
       ) : (
@@ -488,7 +525,8 @@ const SOURCE_LABEL: Record<NonNullable<RunUsageData["source"]>, string> = {
 
 /** Token and cost usage for one run (shown in every task's detail). */
 export function RunUsage({ rpc, projectId, runSlug }: { rpc: Rpc; projectId: string; runSlug: string }) {
-  const [usage, setUsage] = useState<RunUsageData | null>(null);
+  // As last shown for this run, while it is asked again.
+  const [usage, setUsage] = useCachedState<RunUsageData>(`usage:${projectId}:${runSlug}`);
   const [error, setError] = useState<string | null>(null);
   const last = useRef(0);
 
@@ -501,9 +539,8 @@ export function RunUsage({ rpc, projectId, runSlug }: { rpc: Rpc; projectId: str
       },
       (cause) => setError(errorText(cause)),
     );
-  }, [rpc, projectId, runSlug]);
+  }, [rpc, projectId, runSlug, setUsage]);
   useEffect(() => {
-    setUsage(null);
     load();
   }, [load]);
   // A run in progress writes usage as it goes; look again when .takt changes, at most every 15 s.

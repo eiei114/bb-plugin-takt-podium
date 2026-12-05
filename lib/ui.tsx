@@ -187,6 +187,43 @@ export function EmptyState({ children }: { children: ReactNode }) {
   );
 }
 
+/** How long a load may take before it says so: a quick one never flashes 「読み込み中…」. */
+const LOADING_DELAY_MS = 400;
+
+/** False for the first `ms` after mounting, then true. */
+export function useDelayed(ms = LOADING_DELAY_MS): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return shown;
+}
+
+/**
+ * 「読み込み中…」 that keeps its place but stays invisible for a moment, so a
+ * quick load goes from nothing to the content instead of flashing the notice.
+ * `inline`: a line of small text instead of the dashed box.
+ */
+export function LoadingState({ children, inline = false, className }: { children?: ReactNode; inline?: boolean; className?: string }) {
+  const shown = useDelayed();
+  const text = children ?? tr("読み込み中…", "Loading…");
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      className={cn(
+        inline ? "text-xs text-muted-foreground" : "rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground",
+        "transition-opacity duration-200",
+        shown ? "opacity-100" : "opacity-0",
+        className,
+      )}
+    >
+      {text}
+    </div>
+  );
+}
+
 export function ErrorLine({ error }: { error: string | null }) {
   if (error === null) return null;
   return (

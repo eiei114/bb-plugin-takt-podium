@@ -204,8 +204,8 @@ export const directorRpcMethods = {
     input: z.object({ scope: z.string().min(1).max(200), ids: z.array(z.string().min(1)).min(1).max(500), archived: z.boolean() }).strict(),
     output: z.object({ ids: z.array(z.string()) }),
   },
-  /** Who 「AIで直す」 would send: the project's default agent, as a bb provider. */
-  fix_agent: { input: z.object({ projectId, cwd: z.string().min(1).optional() }).strict(), output: z.object({ providerId: z.string(), label: z.string() }) },
+  /** Who 「AIで直す」 would send: the project's default agent, as a bb provider (null: bb's default agent, when this bb does not have it). */
+  fix_agent: { input: z.object({ projectId, cwd: z.string().min(1).optional() }).strict(), output: z.object({ providerId: z.string().nullable(), label: z.string() }) },
   /**
    * 「AIで直す」: open an ordinary bb thread in the project with its default agent
    * (runtime.yaml provider.defaults), given the problem to investigate and fix.

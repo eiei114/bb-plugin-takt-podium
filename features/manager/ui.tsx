@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ErrorLine, WRAP_TEXT_CLASS, type Rpc } from "../../lib/ui";
 import { cn } from "@/lib/utils";
-import { useAgentChat } from "../director/ui";
+import { ChatIcon, useAgentChat } from "../director/ui";
 import type { DirectorManager } from "../director/contract";
 import { GoalsPanel } from "./goals-ui";
 import { SubTabs } from "./parts";
@@ -56,8 +56,8 @@ export function ManagerTab({ rpc, projectId, refreshKey, onChat }: { rpc: Rpc; p
         <span className={cn(WRAP_TEXT_CLASS, "text-muted-foreground")}>
           {who} {tr("マネージャーに頼むとほかのリポジトリも担当できます（ワークスペース）。すべてのマネージャーをまとめるのはディレクターです。", "Ask the manager and it can cover other repositories too (a workspace). The director oversees all managers.")}
         </span>
-        <Button size="sm" variant="outline" onClick={() => chat.open("manager", projectId, manager ? { managerId: manager.id, name: manager.name } : {})}>
-          <Icon name="MessageSquare" className="size-3.5" />
+        <Button size="sm" variant="outline" disabled={chat.isOpening("manager")} onClick={() => chat.open("manager", projectId, manager ? { managerId: manager.id, name: manager.name } : {})}>
+          <ChatIcon opening={chat.isOpening("manager")} />
           {tr("マネージャーと話す", "Talk to the manager")}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => navigate.toPluginPanel("takt", { subPath: "all" })}>
