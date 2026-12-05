@@ -1,4 +1,4 @@
-// The Workflows tab (workflows, facets, repertoire) and the workflow picker
+// The Workflows tab (workflows, making them, facets, repertoire) and the workflow picker
 // used by the new-task form.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +20,7 @@ import type {
   WorkflowSummary,
 } from "./contract";
 import { tr } from "../../lib/i18n";
+import { CreateView } from "./create-ui";
 
 // ---------------------------------------------------------------------------
 // Labels
@@ -62,7 +63,7 @@ const FACET_DIR: Record<FacetType, string> = {
   "output-contracts": "output-contracts",
 };
 
-function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "primary" | "warn" }) {
+export function Badge({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "primary" | "warn" }) {
   return (
     <span
       className={cn(
@@ -228,11 +229,11 @@ export function WorkflowPicker({ rpc, projectId, value, onChange }: { rpc: Rpc; 
 // Shared pieces
 
 /** Output of a takt command. Failure is judged by the exit code and by "[ERROR]" lines (eject exits 0 on errors). */
-function commandFailed(result: CommandOutput): boolean {
+export function commandFailed(result: CommandOutput): boolean {
   return result.exitCode !== 0 || /^\[ERROR\]/m.test(result.output);
 }
 
-function OutputBlock({ title, result, onClose }: { title: string; result: CommandOutput; onClose: () => void }) {
+export function OutputBlock({ title, result, onClose }: { title: string; result: CommandOutput; onClose: () => void }) {
   const failed = commandFailed(result);
   return (
     <div className={cn("mt-3 rounded-lg border px-3 py-2", failed ? "border-destructive/40" : "border-border")}>
@@ -301,7 +302,7 @@ function ConfirmBar({ title, where, children, confirmLabel, busy, onConfirm, onC
   );
 }
 
-function ScopeChoice({ global, onChange, what }: { global: boolean; onChange: (global: boolean) => void; what: string }) {
+export function ScopeChoice({ global, onChange, what }: { global: boolean; onChange: (global: boolean) => void; what: string }) {
   return (
     <div className="mt-2 flex flex-wrap gap-3 text-xs">
       <label className="flex items-center gap-1.5">
@@ -461,6 +462,8 @@ function WorkflowDetailView({
   if (detail === null) return <EmptyState>{tr("読み込み中…", "Loading…")}</EmptyState>;
 
   const canEject = detail.source === "builtin" && !detail.callable;
+  // A Workflow Maker result (.takt/make/<id>/) is a draft: TAKT runs it only once it is installed.
+  const draft = /[\\/]\.takt[\\/]make[\\/]/.test(detail.path || identifier);
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -484,7 +487,12 @@ function WorkflowDetailView({
       {detail.path !== "" ? <p className="mt-1 break-all text-[11px] text-muted-foreground">{detail.path}</p> : null}
       {detail.limited ? <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{tr("TAKT 内部の情報を読み込めなかったため、ペルソナと最大ステップ数は表示できません。", "Could not read TAKT internals, so personas and max steps cannot be shown.")}</p> : null}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      {draft ? (
+        <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+          {tr("Workflow Maker で作った下書きです（.takt/make/）。使うには「作成」の一覧から取り込んでください。", "A draft made by Workflow Maker (.takt/make/). Install it from the list under Create to use it.")}
+        </p>
+      ) : null}
+      <div className={cn("mt-3 flex flex-wrap gap-2", draft && "hidden")}>
         {onCreateTask && !detail.callable ? (
           <Button size="sm" onClick={() => onCreateTask(detail.name)}>
             <Icon name="Plus" className="size-3.5" />
@@ -997,9 +1005,10 @@ function RepertoireView({ rpc, projectId, reloadKey, onChanged, onOpenWorkflow }
 // ---------------------------------------------------------------------------
 // The tab
 
-type View = "workflows" | "facets" | "repertoire";
+type View = "workflows" | "create" | "facets" | "repertoire";
 const VIEWS: Array<{ id: View; label: () => string; icon: string }> = [
   { id: "workflows", label: () => tr("ワークフロー", "Workflows"), icon: "Workflow" },
+  { id: "create", label: () => tr("作成", "Create"), icon: "Sparkles" },
   { id: "facets", label: () => tr("ファセット", "Facets"), icon: "Layers" },
   { id: "repertoire", label: () => tr("レパートリー", "Repertoire"), icon: "Archive" },
 ];
@@ -1032,6 +1041,17 @@ export function WorkflowsTab(props: { rpc: Rpc; projectId: string; refreshKey: n
       <div className="mt-3">
         {view === "workflows" ? (
           <WorkflowsView rpc={rpc} projectId={projectId} reloadKey={reloadKey} onChanged={changed} openRequest={openRequest} onCreateTask={onCreateTask} />
+        ) : view === "create" ? (
+          <CreateView
+            rpc={rpc}
+            projectId={projectId}
+            reloadKey={reloadKey}
+            onChanged={changed}
+            onOpenWorkflow={(name) => {
+              setOpenRequest({ name, nonce: Date.now() });
+              setView("workflows");
+            }}
+          />
         ) : view === "facets" ? (
           <FacetsView rpc={rpc} projectId={projectId} reloadKey={reloadKey} onChanged={changed} />
         ) : (

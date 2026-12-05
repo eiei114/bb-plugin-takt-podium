@@ -87,7 +87,7 @@ thread list.
 | Overview (全体) | The director (status, every manager with its work state, delegations and notifications; below) and every bb project that uses TAKT, sorted by what needs attention. |
 | Tasks (タスク) | Task list and detail: steps, reports, logs, live progress of a running step, tokens and cost, failure reason. Per-status actions as in `takt list`: stop, mark failed, requeue from a chosen step, instruct, edit a pending instruction, diff, try merge, merge from root, pull, merge, create PR, delete; open the task's worktree in a bb thread (Claude Code, Codex, Pi or TAKT). New tasks with workflow, worktree, PR, branch and issue options. `takt run` / `takt watch` runner. Pre-run optimization (below). |
 | Manager (マネージャー) | The manager covering this repository — its own, or a workspace's ("Talk to the manager" (マネージャーと話す) opens that manager's one TAKT Manager thread). Goals: create, detail (tasks, diff, history, work log, questions), complete, merge PR, reopen; proposals; the manager daemon and the `takt manager` / `takt director` TUIs in a bb terminal; PR flows (`takt merge`, `takt caccia`) with a PR picker. |
-| Workflows (ワークフロー) | Workflows with descriptions and their step structure; validate, inspect, prompt preview, copy for customization; facets; repertoire packages. "Create a task with this workflow" (このワークフローでタスクを作る) opens the new-task form. |
+| Workflows (ワークフロー) | Workflows with descriptions and their step structure; validate, inspect, prompt preview, copy for customization; facets; repertoire packages. "Create a task with this workflow" (このワークフローでタスクを作る) opens the new-task form. Create (作成): describe a workflow and TAKT's Workflow Maker drafts, reviews and fixes it in `.takt/make/` (in the background, or `takt make` in a terminal); see its steps and reviews, then install it into `.takt/` or `~/.takt/` after a preview of what it adds, replaces (kept as `.bak`) or would hide; or start from a `takt workflow init` scaffold. |
 | Cleanup (お掃除) | What TAKT itself left behind, for a chosen range, with sizes, and one button that clears what is chosen (below). |
 | Settings (設定) | TAKT updates and managed SDKs, `runtime.yaml` profiles and targets, `config.yaml`. |
 
@@ -240,6 +240,16 @@ there); each manager shows its work state.
   such as `effort` — while managers keep `~/.takt/runtime.yaml` and their
   repository's. The page shows the director from that layer and managers from
   the global file.
+- Effort of the director and the manager: a picker next to each (and the
+  chat's Effort option). It writes a runtime profile with the role's provider
+  and model and that effort — `podium-director` in `~/.takt/.takt/runtime.yaml`,
+  `podium-manager` in `~/.takt/runtime.yaml` — and points the assistant agent
+  (`provider.targets.internal_agents.assistant`) at it; 既定 removes it and puts
+  the previous target back. TAKT has no seat for the manager alone, so its
+  effort is the assistant's: `takt` conversation mode, and the director when
+  `~/.takt/.takt/runtime.yaml` does not set its own, use it too. The file is
+  checked against TAKT's schema and kept as `runtime.yaml.bak.<time>` first;
+  open chats use it from their next message.
 - Every question waiting for a person, across repositories, answered here (or
   in the Inbox tab); new ones are announced through bb's notifications.
 - The managers the director knows, their goals (origin, who answers the
@@ -327,13 +337,14 @@ The root files gather feature modules; each feature lives in
 | `features/tasks/` | all three | Task actions; `bridge.ts` runs TAKT internals in a short-lived child process |
 | `features/live/` | all three | Live progress, usage, notifications, badge, overview |
 | `features/manager/` | all three | Goals, daemon, TUIs in terminals, PR flows |
-| `features/workflows/` | all three | Workflow browser, checks, eject, facets, repertoire |
+| `features/workflows/` | all three | Workflow browser, checks, eject, facets, repertoire; making workflows (Workflow Maker job in `maker-worker.ts`, install, `takt workflow init`) |
 | `features/settings/` | all three | `runtime.yaml`, `config.yaml`, Pi models and extensions |
 | `features/update/` | all three | TAKT update, rollback, managed SDKs |
 | `features/advisor/` | all three | Pre-run optimization: review job, apply / split / reorder; hand a task to the director |
 | `features/inbox/` | all three | Inbox tab: gathering decisions, recommendations job (`worker.ts`), the card stack |
 | `features/sweep/` | all three | Cleanup tab: scan a range for what TAKT left behind and delete the chosen ones |
 | `features/attach/`, `lib/attach-ui.tsx` | all three | Images and videos with an instruction: chunked upload into the task's clone, the attach button and list |
+| `lib/role-effort.mjs` | the project's machine | The director's and the manager's effort in `runtime.yaml` (the page and the chats) |
 | `features/director/` | all three | The director in the Overview tab, work states and settling (`work.ts`), badges (`work-ui.tsx`), the single chat threads; `bridge.ts` reads TAKT's director state in a child process |
 | `bin/takt-conversation-acp-bb*`, `bin/takt-director-acp-bb`, `bin/takt-manager-acp-bb` | the project's machine | TAKT Director / Manager chats |
 | `bin/takt-acp-bb*` | the project's machine | TAKT as a bb chat agent (below) |
@@ -480,6 +491,8 @@ one conversation; the daemon starts when needed.
   install it (`takt install <sdk>` runs in the chat with its output as a tool
   call; stop cancels it), and OpenCode's model. Then it sends. Signing in to the
   provider is separate.
+- A chosen provider that `runtime.yaml` already gives is not sent as an
+  override, so its model and options (effort) still apply.
 - Overriding the provider drops `runtime.yaml`'s model; Claude and Codex then
   use their own default, OpenCode needs `provider/model` (examples from
   `opencode models`). `/model` shows or changes the model of the chosen provider

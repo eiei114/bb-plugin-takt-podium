@@ -64,6 +64,31 @@ const managerSchema = z.object({
 });
 export type DirectorManager = z.infer<typeof managerSchema>;
 
+/**
+ * The role's reasoning effort (lib/role-effort.mjs). The bridge reports what
+ * TAKT resolves; the host adds what the plugin set and what can be chosen.
+ */
+const roleEffort = z.object({
+  /** What TAKT uses now, with the chat's override applied (null: the provider's own default). */
+  current: z.string().nullable(),
+  /** What runtime.yaml alone gives the role. */
+  runtimeProvider: z.string().nullable(),
+  runtimeModel: z.string().nullable(),
+  /** The chat runs another provider than runtime.yaml gives: TAKT drops runtime.yaml's options (the effort). */
+  dropped: z.boolean(),
+  error: z.string().nullable(),
+  /** The plugin's own profile (podium-<role>) is in the role's runtime.yaml. */
+  owned: z.boolean().default(false),
+  /** The effort the plugin set for the provider below, null when none. */
+  configured: z.string().nullable().default(null),
+  /** The provider a choice is saved for (the chat's choice, else runtime.yaml's), and its values. */
+  provider: z.string().nullable().default(null),
+  choices: z.array(z.string()).default([]),
+  /** The runtime.yaml a choice is written to. */
+  layer: z.string().nullable().default(null),
+});
+export type RoleEffort = z.infer<typeof roleEffort>;
+
 const providerCheck = z.object({
   chat: z.string().nullable(),
   effective: z.string().nullable(),
@@ -72,14 +97,29 @@ const providerCheck = z.object({
   /** Its managed SDK is installed (or it has none). */
   installed: z.boolean().default(true),
   choices: z.array(z.string()),
+  effort: roleEffort.optional(),
 });
+
+const roleEffortInput = {
+  role: z.enum(["director", "manager"]),
+  /** null: back to runtime.yaml's own setting (the plugin's profile is removed). */
+  effort: z.string().min(1).max(40).nullable(),
+};
+const roleEffortResult = z.object({ ok: z.boolean(), message: z.string(), file: z.string().nullable(), backup: z.string().nullable() });
 /** A provider's managed SDK (~/.takt/<managed>/): state "unmanaged" when it has none. */
 const sdkState = z.object({ managed: z.string().nullable(), state: z.enum(["ready", "stale", "missing", "unmanaged"]), sizeMb: z.number().nullable() });
 export type ProviderSdkState = z.infer<typeof sdkState>;
 export const directorOverviewSchema = z.object({
   managers: z.array(managerSchema),
   errors: z.array(z.string()),
-  providers: z.object({ configured: z.string().nullable(), director: providerCheck, manager: providerCheck, sdk: z.record(z.string(), sdkState).default({}) }),
+  providers: z.object({
+    configured: z.string().nullable(),
+    /** TAKT's directory (the daemon's), where runtime.yaml lives. */
+    configDirectory: z.string().nullable().default(null),
+    director: providerCheck,
+    manager: providerCheck,
+    sdk: z.record(z.string(), sdkState).default({}),
+  }),
 });
 export type DirectorOverview = z.infer<typeof directorOverviewSchema>;
 
@@ -182,6 +222,8 @@ export const directorHostMethods = {
   chat_thread_states: { input: z.object({ cwd }).strict(), output: chatThreadStates, experimental_retryable: true },
   /** The project's default agent (runtime.yaml provider.defaults; config.yaml otherwise). */
   director_default_agent: { input: z.object({ cwd }).strict(), output: defaultAgentSchema, experimental_retryable: true },
+  /** Set or clear the director's / manager's reasoning effort (runtime.yaml, lib/role-effort.mjs). */
+  director_role_effort: { input: z.object({ cwd, ...roleEffortInput }).strict(), output: roleEffortResult },
 };
 
 const projectId = z.string().min(1);
@@ -192,6 +234,7 @@ export const directorRpcMethods = {
   director_tell: { input: z.object({ projectId, text: z.string().min(1).max(32_000) }).strict(), output: tellResult },
   director_conversations: { input: z.object({ projectId }).strict(), output: z.object({ conversations: z.array(conversationSchema) }) },
   director_answer: { input: z.object({ projectId, ...answerInput }).strict(), output: z.object({ ok: z.boolean(), message: z.string() }) },
+  director_role_effort: { input: z.object({ projectId, ...roleEffortInput }).strict(), output: roleEffortResult },
   /** Questions waiting for a person across every manager (for the sidebar badge); cached briefly. */
   director_inbox_count: { input: z.object({ /** Only this computer's own part, without other computers' (what one computer asks another). */ localOnly: z.boolean().optional() }).strict(), output: z.object({ count: z.number(), available: z.boolean() }) },
   /**

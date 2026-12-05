@@ -36,10 +36,11 @@ export const MUTATING_RPCS = [
   "advisor_start", "advisor_stop", "advisor_apply", "advisor_split", "advisor_reorder", "advisor_dismiss",
   "daemon_start", "daemon_stop", "pr_job_start", "pr_job_stop",
   "inbox_act",
-  "director_tell", "director_answer",
+  "director_tell", "director_answer", "director_role_effort",
   "runtime_save", "runtime_apply", "config_apply", "config_save",
   "update_start", "sdk_start",
   "workflow_eject", "repertoire_add", "repertoire_remove",
+  "workflow_init", "maker_start", "maker_stop", "maker_install", "maker_delete",
   "sweep_run",
 ] as const;
 

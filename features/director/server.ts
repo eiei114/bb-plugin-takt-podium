@@ -112,6 +112,10 @@ export function directorRpcHandlers(api: ServerApi): RpcHandlersFor<typeof direc
       inboxes.delete(api);
       return host.call("director_answer", { cwd, repositoryDirectory, goalId, questionId, answer }, options);
     },
+    director_role_effort: async ({ projectId, role, effort }) => {
+      const { cwd, options } = await on(projectId);
+      return host.call("director_role_effort", { cwd, role, effort }, { ...options, timeoutMs: 120_000 });
+    },
     director_work: async ({ projectId }) => ({ conversations: await conversationWork(api, projectId) }),
     archive_get: async ({ scope }) => ({ ids: (await api.bb.storage.kv.get<string[]>(`archive:${scope}`)) ?? [] }),
     archive_set: async ({ scope, ids, archived }) => {

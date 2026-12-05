@@ -24,8 +24,12 @@ not made or endorsed by the TAKT authors.
   - The `takt run` / `takt watch` runner: start, stop, and the latest output.
   - **Manager** and **Director**: goals with their state, proposals to
     approve or reject, pending questions, and chats with TAKT's director and
-    managers as ordinary bb threads.
-  - **Workflows**: the workflows TAKT can run in the project.
+    managers as ordinary bb threads. The director's and the manager's effort
+    (reasoning depth) is a picker on the page and in their chats.
+  - **Workflows**: the workflows TAKT can run in the project, and making new
+    ones: describe one and TAKT's Workflow Maker drafts, reviews and fixes it,
+    then install it after a preview of what it adds or replaces; or start
+    from a scaffold.
   - **Cleanup**: old run logs, finished clones, merged TAKT branches and
     TAKT's temp files, listed with sizes and removed on request. Only what
     TAKT itself made is offered.
