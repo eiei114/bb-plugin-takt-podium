@@ -26,6 +26,19 @@ const sections = (): Section[] => [
 ];
 
 const COLLAPSED = 6;
+
+// On a phone's touch screen these checkboxes are how the rows to delete are
+// chosen, so each one gets a 36×36px tap target around a 20px box, and the days
+// field grows to 36px with 16px text (iOS only skips the zoom at 16px). Under a
+// mouse `contents` leaves no box behind, so nothing here changes a desktop
+// rendering; every other utility sits behind `max-md:pointer-coarse:`.
+const CHECKBOX_TAP_TARGET_CLASS =
+  "contents max-md:pointer-coarse:inline-flex max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-9 max-md:pointer-coarse:shrink-0 max-md:pointer-coarse:items-center max-md:pointer-coarse:justify-center";
+const CHECKBOX_CLASS = "max-md:pointer-coarse:size-5";
+const SCOPE_LABEL_CLASS = "flex items-center gap-1.5 max-md:pointer-coarse:min-h-9";
+// 16px, not `text-base`: this theme's --text-base is 15px, which iOS still zooms.
+const DAYS_INPUT_CLASS =
+  "w-14 rounded border border-border bg-background px-1 py-0.5 text-right max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-16 max-md:pointer-coarse:px-1.5 max-md:pointer-coarse:text-[16px]";
 const OPTIONS_KEY = "bb-plugin-takt.sweep";
 const DEFAULT_OPTIONS: SweepOptions = { machine: false, olderThanDays: 7 };
 
@@ -187,18 +200,18 @@ export function SweepTab({ rpc, projectId }: { rpc: Rpc; projectId: string }) {
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-md border border-border px-2.5 py-2 text-xs">
           <span className="font-medium">{tr("範囲", "Scope")}</span>
-          <label className="flex items-center gap-1.5 text-muted-foreground">
-            <Checkbox checked disabled aria-label={tr("このプロジェクト", "This project")} />
+          <label className={cn(SCOPE_LABEL_CLASS, "text-muted-foreground")}>
+            <Checkbox className={CHECKBOX_CLASS} checked disabled aria-label={tr("このプロジェクト", "This project")} />
             {tr("このプロジェクト（.takt・clone・takt/* ブランチ）", "This project (.takt, clones, takt/* branches)")}
           </label>
-          <label className="flex items-center gap-1.5">
-            <Checkbox checked={options.machine} disabled={busy === "run"} onCheckedChange={(value) => setOptions({ ...options, machine: value === true })} />
+          <label className={SCOPE_LABEL_CLASS}>
+            <Checkbox className={CHECKBOX_CLASS} checked={options.machine} disabled={busy === "run"} onCheckedChange={(value) => setOptions({ ...options, machine: value === true })} />
             {tr("このマシンの TAKT 共通のもの（一時フォルダ・古い SDK）", "TAKT items shared on this machine (temp folders, old SDKs)")}
           </label>
           <label className="flex items-center gap-1.5">
             {tr("最後の更新が", "Last updated more than")}
             <input
-              className="w-14 rounded border border-border bg-background px-1 py-0.5 text-right"
+              className={DAYS_INPUT_CLASS}
               value={daysText}
               inputMode="numeric"
               aria-label={tr("何日より前", "Days ago")}
@@ -279,7 +292,9 @@ export function SweepTab({ rpc, projectId }: { rpc: Rpc; projectId: string }) {
           return (
             <section key={section.category} className="rounded-lg border border-border">
               <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                <Checkbox checked={allOn} disabled={free.length === 0 || busy === "run"} onCheckedChange={(value) => toggle(free.map((item) => item.id), value === true)} aria-label={tr(`${section.title}をすべて選ぶ`, `Select all: ${section.title}`)} />
+                <label className={CHECKBOX_TAP_TARGET_CLASS}>
+                  <Checkbox className={CHECKBOX_CLASS} checked={allOn} disabled={free.length === 0 || busy === "run"} onCheckedChange={(value) => toggle(free.map((item) => item.id), value === true)} aria-label={tr(`${section.title}をすべて選ぶ`, `Select all: ${section.title}`)} />
+                </label>
                 <span className="text-sm font-medium">{section.title}</span>
                 {section.machine ? <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{tr("このマシンの TAKT 共通", "Shared on this machine")}</span> : null}
                 <span className="ml-auto text-xs text-muted-foreground">
@@ -290,16 +305,18 @@ export function SweepTab({ rpc, projectId }: { rpc: Rpc; projectId: string }) {
               <ul className="divide-y divide-border">
                 {shown.map((item) => (
                   <li key={item.id} className="flex items-start gap-2 px-3 py-1.5 text-xs">
-                    <Checkbox
-                      className="mt-0.5"
-                      checked={chosen.has(item.id) && selectable(item)}
-                      disabled={!selectable(item) || busy === "run"}
-                      onClick={(event) => {
-                        shift.current = event.shiftKey;
-                      }}
-                      onCheckedChange={(value) => clickRow(rows, item, value === true)}
-                      aria-label={item.label}
-                    />
+                    <label className={CHECKBOX_TAP_TARGET_CLASS}>
+                      <Checkbox
+                        className={cn("mt-0.5", CHECKBOX_CLASS)}
+                        checked={chosen.has(item.id) && selectable(item)}
+                        disabled={!selectable(item) || busy === "run"}
+                        onClick={(event) => {
+                          shift.current = event.shiftKey;
+                        }}
+                        onCheckedChange={(value) => clickRow(rows, item, value === true)}
+                        aria-label={item.label}
+                      />
+                    </label>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-mono" title={item.where}>
                         {item.label}
