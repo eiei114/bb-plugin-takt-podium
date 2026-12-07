@@ -30,6 +30,19 @@ const SDK_LABEL: Record<string, string> = {
   "deepseek-harness": "DeepSeek Harness",
 };
 
+// The version picker on a phone's touch screen: 40px tall with 16px text, so it
+// is a comfortable tap target and iOS does not zoom the page when the list
+// opens. `text-[16px]`, not `text-base`: this theme's --text-base is 15px, which
+// iOS still zooms. It needs `!` because the page's own coarse-pointer rule for
+// form fields (MOBILE_PAGE_CLASS on the app root) asks for that 15px through a
+// descendant selector, which outranks a plain utility on the select itself.
+// Under a mouse the select keeps its 32px / 12px rendering.
+const COARSE_POINTER_SELECT_CLASS =
+  "max-md:pointer-coarse:h-10 max-md:pointer-coarse:text-[16px]!";
+// The Install button sits on the same row; 40px on a touch screen so the pair
+// lines up and the button is as easy to hit as the select.
+const COARSE_POINTER_INSTALL_CLASS = "max-md:pointer-coarse:h-10";
+
 // ---------------------------------------------------------------------------
 // Pieces
 
@@ -461,12 +474,15 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
               </Button>
             ) : null}
             {versions.length > 0 ? (
-              <span className="flex min-w-0 max-w-full items-center gap-1">
+              <span className="flex min-w-0 max-w-full items-center gap-1 max-md:w-full">
                 <select
                   aria-label={tr("インストールするバージョン", "Version to install")}
                   value={pickVersion}
                   onChange={(event) => setPickVersion(event.target.value)}
-                  className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-xs"
+                  className={cn(
+                    "h-8 min-w-0 rounded-md border border-border bg-background px-2 text-xs max-md:flex-1",
+                    COARSE_POINTER_SELECT_CLASS,
+                  )}
                 >
                   <option value="">{tr("バージョンを選んでインストール…", "Choose a version to install…")}</option>
                   {versions.map((version) => (
@@ -478,6 +494,7 @@ export function UpdatePanel({ rpc, projectId }: { rpc: Rpc; projectId: string })
                 <Button
                   size="sm"
                   variant="outline"
+                  className={COARSE_POINTER_INSTALL_CLASS}
                   disabled={!canStart || pickVersion === ""}
                   onClick={() => setConfirm({ action: status?.version && pickVersion && status.version.localeCompare(pickVersion, undefined, { numeric: true }) < 0 ? "update" : "rollback", version: pickVersion })}
                 >
