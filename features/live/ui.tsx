@@ -383,6 +383,15 @@ function Count({ label, value, tone }: { label: string; value: number; tone?: "d
   );
 }
 
+// A project card's inline actions: 24px tall on a mouse (unchanged), 36px on a
+// phone's touch screen, where a 24px target next to the card body is a miss
+// that opens the project instead of doing what was tapped.
+const CARD_ACTION_CLASS =
+  "h-6 px-2 text-xs text-muted-foreground max-md:pointer-coarse:h-9 max-md:pointer-coarse:px-3";
+// 4px apart on a mouse; 8px on a coarse pointer, so a miss never lands on the
+// neighbouring action. The pair stays inside the card's stopPropagation span.
+const CARD_ACTIONS_GAP_CLASS = "flex shrink-0 gap-1 max-md:pointer-coarse:gap-2";
+
 /** The "全プロジェクト" tab: TAKT state across every bb project. */
 export function OverviewTab({ rpc, onOpenProject, onCleanup }: { rpc: Rpc; onOpenProject: (projectId: string) => void; onCleanup?: (projectId: string) => void }) {
   const { data, error, loading, reload } = useOverview(rpc);
@@ -453,14 +462,14 @@ export function OverviewTab({ rpc, onOpenProject, onCleanup }: { rpc: Rpc; onOpe
                     <Icon name={project.runnerRunning ? "Play" : "Square"} className="size-3" />
                     {project.runnerRunning ? tr(`ランナー ${project.runnerMode ?? ""}`, `Runner ${project.runnerMode ?? ""}`).trim() : tr("ランナー停止中", "Runner stopped")}
                   </span>
-                  <span className="flex shrink-0 gap-1" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                  <span className={CARD_ACTIONS_GAP_CLASS} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
                     {onCleanup ? (
-                      <Button size="sm" variant="ghost" className="h-6 px-2 text-xs text-muted-foreground" onClick={() => onCleanup(project.id)}>
+                      <Button size="sm" variant="ghost" className={CARD_ACTION_CLASS} onClick={() => onCleanup(project.id)}>
                         <Icon name="Trash2" className="size-3" />
                         {tr("片付け", "Clean up")}
                       </Button>
                     ) : null}
-                    <Button size="sm" variant="ghost" className="h-6 px-2 text-xs text-muted-foreground" onClick={() => setArchive(project.id, !archived.has(project.id))}>
+                    <Button size="sm" variant="ghost" className={CARD_ACTION_CLASS} onClick={() => setArchive(project.id, !archived.has(project.id))}>
                       <Icon name="Archive" className="size-3" />
                       {archived.has(project.id) ? tr("戻す", "Restore") : tr("アーカイブ", "Archive")}
                     </Button>
