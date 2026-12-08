@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-takt-podium",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Experimental, unofficial bb plugin for TAKT: tasks, live runs and manager goals in bb",
   "license": "MIT",
   "keywords": [

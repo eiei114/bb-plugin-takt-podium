@@ -17,6 +17,18 @@ import { lang } from "../../lib/lang";
 export type GoalCall = (tool: TaktTool, args?: Json) => Promise<Json>;
 type Act = (name: string, fn: () => Promise<unknown>) => Promise<unknown>;
 
+// The result panel's close button and the goal's "Open on GitHub" PR link are
+// bare 12px text: on a phone's touch screen the hit area was the glyph box
+// itself. Behind `max-md:pointer-coarse:` each takes a 36x36px box instead, so a
+// tap on 12px text is not a miss. Every utility here sits behind that variant,
+// which leaves the fine-pointer (mouse) rendering byte-for-byte the same.
+const TEXT_TAP_TARGET_CLASS =
+  "max-md:pointer-coarse:inline-flex max-md:pointer-coarse:min-h-9 max-md:pointer-coarse:min-w-9 max-md:pointer-coarse:items-center max-md:pointer-coarse:justify-center max-md:pointer-coarse:rounded max-md:pointer-coarse:px-1.5";
+// A changed-file row is already full width, so only its 20px height is a
+// problem: on a touch screen it grows to 36px with the repo's 6px vertical
+// padding, which keeps a tap from landing on the row above or below it.
+const FILE_ROW_TAP_TARGET_CLASS = "max-md:pointer-coarse:min-h-9 max-md:pointer-coarse:px-1.5 max-md:pointer-coarse:py-1.5";
+
 const goalStatus = (): Record<string, string> => ({ created: tr("進行中", "In progress"), awaiting_merge: tr("マージ待ち", "Awaiting merge"), completed: tr("完了", "Completed") });
 const executionStatus = (): Record<string, { label: string; tone: "ok" | "warn" | "bad" | "muted" }> => ({
   active: { label: tr("稼働中", "Active"), tone: "ok" },
@@ -200,7 +212,7 @@ function Overview({ goal, relation, call, act, busy, onResult }: { goal: Json; r
               PR #{str(pullRequest.number)}
               {pullRequest.state ? ` ${str(pullRequest.state)}` : ""}
             </Chip>
-            <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => navigate.openUrl(str(pullRequest.url))}>
+            <button type="button" className={`text-primary underline-offset-2 hover:underline ${TEXT_TAP_TARGET_CLASS}`} onClick={() => navigate.openUrl(str(pullRequest.url))}>
               {tr("GitHub で開く", "Open on GitHub")}
             </button>
           </div>
@@ -336,7 +348,7 @@ function DiffView({ call, taskName, onReviewed }: { call: GoalCall; taskName?: s
       <ul className="space-y-0.5">
         {files.map((file) => (
           <li key={str(file.path)}>
-            <button type="button" onClick={() => void open(str(file.path))} className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-muted/50">
+            <button type="button" onClick={() => void open(str(file.path))} className={`flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-muted/50 ${FILE_ROW_TAP_TARGET_CLASS}`}>
               <span className="min-w-0 flex-1 truncate font-mono">{str(file.path)}</span>
               <span className="shrink-0 text-primary">+{str(file.additions)}</span>
               <span className="shrink-0 text-destructive">-{str(file.deletions)}</span>
@@ -967,7 +979,7 @@ export function GoalDetail({ rpc, projectId, goalId, refreshKey, onBack, onChang
         <div className="mt-2">
           <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
             <span>{tr("結果", "Result")}</span>
-            <button type="button" className="hover:text-foreground" onClick={() => setResult(null)}>
+            <button type="button" className={`hover:text-foreground ${TEXT_TAP_TARGET_CLASS}`} onClick={() => setResult(null)}>
               {tr("閉じる", "Close")}
             </button>
           </div>
