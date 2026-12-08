@@ -12,6 +12,18 @@ import { ChatIcon, useAgentChat } from "../director/ui";
 
 const AUTO_KEY = "bb-plugin-takt.autoAdvise";
 
+// The instructions disclosure is a bare 14px chevron; on a phone's touch screen
+// it gets a 36×36px box so a tap on the card's tab row cannot miss it. Every
+// utility that changes the box sits behind `max-md:pointer-coarse:`, so the
+// mouse rendering (glyph size, spacing, row height) is untouched.
+const DISCLOSURE_TAP_TARGET_CLASS =
+  "mr-1 text-muted-foreground hover:text-foreground max-md:pointer-coarse:inline-flex max-md:pointer-coarse:min-h-9 max-md:pointer-coarse:min-w-9 max-md:pointer-coarse:items-center max-md:pointer-coarse:justify-center max-md:pointer-coarse:rounded";
+// The split proposal's toggle is a whole line, so its width is already ample;
+// on a phone it only needs the 36px height, and its label may wrap instead of
+// widening the card.
+const SPLIT_TOGGLE_CLASS =
+  "flex min-w-0 items-center gap-1 text-left text-sm max-md:pointer-coarse:min-h-9 max-md:pointer-coarse:py-1.5";
+
 /** Whether a new task is reviewed right after it is queued (per viewer, on by default). */
 export function readAutoAdvise(): boolean {
   try {
@@ -380,7 +392,7 @@ export function AdvisorCard({
       ) : null}
 
       <div className="mt-3 flex items-center gap-1 text-xs">
-        <button type="button" className="mr-1 text-muted-foreground hover:text-foreground" aria-expanded={showText} aria-label={tr("指示書の表示", "Show instructions")} onClick={() => setShowText((value) => !value)}>
+        <button type="button" className={DISCLOSURE_TAP_TARGET_CLASS} aria-expanded={showText} aria-label={tr("指示書の表示", "Show instructions")} onClick={() => setShowText((value) => !value)}>
           <Icon name={showText ? "ChevronDown" : "ChevronRight"} className="size-3.5" />
         </button>
         {advice.instruction ? (
@@ -406,9 +418,11 @@ export function AdvisorCard({
 
       {advice.split ? (
         <div className="mt-3 rounded border border-dashed border-border p-2">
-          <button type="button" className="flex items-center gap-1 text-sm" aria-expanded={showSplit} onClick={() => setShowSplit((value) => !value)}>
+          <button type="button" className={SPLIT_TOGGLE_CLASS} aria-expanded={showSplit} onClick={() => setShowSplit((value) => !value)}>
             <Icon name={showSplit ? "ChevronDown" : "ChevronRight"} className="size-3.5" />
-            {tr(`${advice.split.length} 件に分割する提案`, `Proposal to split into ${advice.split.length}`)}
+            <span className="min-w-0 break-words">
+              {tr(`${advice.split.length} 件に分割する提案`, `Proposal to split into ${advice.split.length}`)}
+            </span>
           </button>
           {showSplit ? (
             <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm">
