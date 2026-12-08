@@ -198,7 +198,7 @@ function SetupForm({ rpc, projectId, status, onDone }: { rpc: Rpc; projectId: st
           {options.length > 0 ? (
             <div className="mt-1 flex flex-wrap gap-1">
               {options.slice(0, 8).map((value) => (
-                <button key={value} type="button" onClick={() => setModel(value)} className={cn("rounded-full border px-2 py-0.5 text-[11px]", model === value ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground")}>
+                <button key={value} type="button" onClick={() => setModel(value)} className={cn("rounded-full border px-2 py-0.5 text-[11px] max-md:pointer-coarse:inline-flex max-md:pointer-coarse:min-h-9 max-md:pointer-coarse:items-center max-md:pointer-coarse:px-3 max-md:pointer-coarse:py-1.5 max-md:pointer-coarse:text-xs", model === value ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground")}>
                   {value}
                 </button>
               ))}
