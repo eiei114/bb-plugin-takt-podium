@@ -36,6 +36,11 @@ const CHECKBOX_TAP_TARGET_CLASS =
   "contents max-md:pointer-coarse:inline-flex max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-9 max-md:pointer-coarse:shrink-0 max-md:pointer-coarse:items-center max-md:pointer-coarse:justify-center";
 const CHECKBOX_CLASS = "max-md:pointer-coarse:size-5";
 const SCOPE_LABEL_CLASS = "flex items-center gap-1.5 max-md:pointer-coarse:min-h-9";
+// Each section shows six rows; on a phone this row is the only way to the rest.
+// Behind `max-md:pointer-coarse:` it grows from 24px to 36px tall (8px vertical
+// padding around the unchanged 16px line height), so the thumb hits it. A mouse
+// and the 768px-and-up layout keep the compact row, wording and border.
+const EXPAND_ROW_TAP_TARGET_CLASS = "max-md:pointer-coarse:min-h-9 max-md:pointer-coarse:py-2";
 // 16px, not `text-base`: this theme's --text-base is 15px, which iOS still zooms.
 const DAYS_INPUT_CLASS =
   "w-14 rounded border border-border bg-background px-1 py-0.5 text-right max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-16 max-md:pointer-coarse:px-1.5 max-md:pointer-coarse:text-[16px]";
@@ -333,7 +338,7 @@ export function SweepTab({ rpc, projectId }: { rpc: Rpc; projectId: string }) {
               {rows.length > COLLAPSED ? (
                 <button
                   type="button"
-                  className="w-full border-t border-border px-3 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
+                  className={cn("w-full border-t border-border px-3 py-1 text-left text-xs text-muted-foreground hover:text-foreground", EXPAND_ROW_TAP_TARGET_CLASS)}
                   onClick={() => {
                     const next = new Set(open);
                     if (next.has(section.category)) next.delete(section.category);
