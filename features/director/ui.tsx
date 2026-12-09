@@ -709,7 +709,7 @@ function ManagerCard({
         </ul>
       ) : null}
       {done.length > 0 ? (
-        <button type="button" className="mt-2 flex items-center gap-1 text-xs text-muted-foreground" aria-expanded={showDone} onClick={() => setShowDone((value) => !value)}>
+        <button type="button" className="mt-2 flex items-center gap-1 text-xs text-muted-foreground max-md:pointer-coarse:min-h-9 max-md:pointer-coarse:py-1.5 max-md:pointer-coarse:gap-1.5" aria-expanded={showDone} onClick={() => setShowDone((value) => !value)}>
           <Icon name={showDone ? "ChevronDown" : "ChevronRight"} className="size-3.5" />
           {tr(`終了したゴール（${done.length}）`, `Finished goals (${done.length})`)}
         </button>
