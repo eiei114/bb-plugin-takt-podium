@@ -590,7 +590,7 @@ export function InboxPage({ embedded = false }: { embedded?: boolean } = {}) {
             ) : (
               <>
                 <span className="min-w-0 truncate text-muted-foreground max-md:line-clamp-3 max-md:whitespace-normal">{notice}</span>
-                <button type="button" className="text-xs text-muted-foreground" onClick={() => setNotice(null)} aria-label={tr("閉じる", "Close")}>
+                <button type="button" className="shrink-0 text-xs text-muted-foreground max-md:pointer-coarse:inline-flex max-md:pointer-coarse:size-9 max-md:pointer-coarse:items-center max-md:pointer-coarse:justify-center max-md:pointer-coarse:rounded" onClick={() => setNotice(null)} aria-label={tr("閉じる", "Close")}>
                   ×
                 </button>
               </>
