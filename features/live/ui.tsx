@@ -597,7 +597,7 @@ export function RunUsage({ rpc, projectId, runSlug }: { rpc: Rpc; projectId: str
           <details className="mt-2">
             <summary className="cursor-pointer text-xs text-muted-foreground">{tr("ステップ別", "By step")}</summary>
             <div className="mt-1 overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="min-w-full whitespace-nowrap text-xs">
                 <thead className="text-left text-muted-foreground">
                   <tr>
                     <th className="py-0.5 pr-3 font-normal">{tr("ステップ", "Step")}</th>
