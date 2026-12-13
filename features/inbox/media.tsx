@@ -103,7 +103,12 @@ function shownOf(entry: MediaRef, media: Map<string, InboxMedia>): Shown | null 
 }
 
 function Preview({ shown, large = false }: { shown: Shown; large?: boolean }) {
-  const box = large ? "max-h-[85vh] max-w-[90vw]" : "max-h-56 w-full";
+  // The enlarged view is capped by the *visible* viewport height (dvh), not the
+  // layout viewport (vh): on a phone vh still counts the area the browser's own
+  // bars cover, so 85vh plus the footer row below it did not fit and pushed the
+  // footer (open in new tab / close) off the screen. dvh equals vh on a desktop,
+  // where nothing changes.
+  const box = large ? "max-h-[85dvh] max-w-[90vw]" : "max-h-56 w-full";
   if (shown.kind === "image") {
     return shown.src ? <img src={shown.src} alt={shown.label} className={cn("rounded bg-muted object-contain", box)} /> : <Placeholder label={shown.label} failed={shown.failed} />;
   }
@@ -111,8 +116,8 @@ function Preview({ shown, large = false }: { shown: Shown; large?: boolean }) {
     return shown.src ? <video src={shown.src} controls autoPlay={large} className={cn("rounded bg-black", box)} /> : <Placeholder label={shown.label} failed={shown.failed} />;
   }
   if (shown.kind === "html") {
-    if (shown.html !== null) return <iframe title={shown.label} srcDoc={shown.html} sandbox="allow-scripts" className={cn("rounded border border-border bg-white", large ? "h-[85vh] w-[90vw]" : "h-56 w-full")} />;
-    if (shown.src) return <iframe title={shown.label} src={shown.src} sandbox="allow-scripts allow-same-origin" className={cn("rounded border border-border bg-white", large ? "h-[85vh] w-[90vw]" : "h-56 w-full")} />;
+    if (shown.html !== null) return <iframe title={shown.label} srcDoc={shown.html} sandbox="allow-scripts" className={cn("rounded border border-border bg-white", large ? "h-[85dvh] w-[90vw]" : "h-56 w-full")} />;
+    if (shown.src) return <iframe title={shown.label} src={shown.src} sandbox="allow-scripts allow-same-origin" className={cn("rounded border border-border bg-white", large ? "h-[85dvh] w-[90vw]" : "h-56 w-full")} />;
     return <Placeholder label={shown.label} failed={shown.failed} />;
   }
   return <Placeholder label={shown.label} failed={shown.failed} />;
@@ -165,10 +170,13 @@ export function Lightbox({ shown, onClose }: { shown: Shown; onClose: () => void
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-black/85 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"
       onClick={onClose}
     >
-      <div className="min-h-0 max-w-full" onClick={(event) => event.stopPropagation()}>
+      {/* The enlarged media shrinks to the space left after the footer row and
+          scrolls inside this box when it is still too tall, so the footer never
+          leaves the screen. */}
+      <div className="min-h-0 w-full max-w-full overflow-y-auto text-center" onClick={(event) => event.stopPropagation()}>
         <Preview shown={shown} large />
       </div>
-      <div className="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-white/80" onClick={(event) => event.stopPropagation()}>
+      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-white/80" onClick={(event) => event.stopPropagation()}>
         <span className="min-w-0 max-w-[70vw] truncate">{shown.label}</span>
         {shown.src && shown.src.startsWith("http") ? (
           <a href={shown.src} target="_blank" rel="noreferrer" className="underline">
