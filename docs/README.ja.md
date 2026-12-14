@@ -1,5 +1,8 @@
 # TAKT Podium (bb-plugin-takt-podium)
 
+[![npm version](https://img.shields.io/npm/v/bb-plugin-takt-podium.svg)](https://www.npmjs.com/package/bb-plugin-takt-podium)
+[![npm downloads](https://img.shields.io/npm/dm/bb-plugin-takt-podium.svg)](https://www.npmjs.com/package/bb-plugin-takt-podium)
+
 [English](../README.md) | 日本語 | [简体中文](./README.zh-CN.md)
 
 [TAKT](https://github.com/nrslib/takt) を bb で使うための非公式プラグインです（TAKT の作者が作ったものではありません）。TAKT Podium のページ（タスク、実行中の様子、マネージャーのゴール、ワークフロー、全プロジェクトの一覧、設定と更新）と、bb のチャットエージェントとしての TAKT を追加します。TAKT 本体には手を加えません。

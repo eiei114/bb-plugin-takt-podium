@@ -1,5 +1,8 @@
 # TAKT Podium (bb-plugin-takt-podium)
 
+[![npm version](https://img.shields.io/npm/v/bb-plugin-takt-podium.svg)](https://www.npmjs.com/package/bb-plugin-takt-podium)
+[![npm downloads](https://img.shields.io/npm/dm/bb-plugin-takt-podium.svg)](https://www.npmjs.com/package/bb-plugin-takt-podium)
+
 English | [日本語](./docs/README.ja.md) | [简体中文](./docs/README.zh-CN.md)
 
 An unofficial bb plugin (not made by the TAKT authors) that brings

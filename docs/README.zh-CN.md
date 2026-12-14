@@ -1,5 +1,8 @@
 # TAKT Podium (bb-plugin-takt-podium)
 
+[![npm version](https://img.shields.io/npm/v/bb-plugin-takt-podium.svg)](https://www.npmjs.com/package/bb-plugin-takt-podium)
+[![npm downloads](https://img.shields.io/npm/dm/bb-plugin-takt-podium.svg)](https://www.npmjs.com/package/bb-plugin-takt-podium)
+
 [English](../README.md) | [日本語](./README.ja.md) | 简体中文
 
 这是一个在 bb 中使用 [TAKT](https://github.com/nrslib/takt) 的非官方插件（并非 TAKT 作者开发）。它为 bb 增加 TAKT Podium 页面（任务、实时运行、manager 的目标、工作流、所有项目一览、设置与更新），并把 TAKT 作为聊天代理接入 bb。不会修改 TAKT 本身。
