@@ -198,7 +198,7 @@ bb plugin config provider-acp set customAgents \
 
 環境変数:
 
-- `TAKT_ROOT` — TAKT のパッケージのフォルダ。実際のフォルダが設定されていれば、プラグインとラッパーが最初に使います（未設定なら PATH 上の `takt` / `takt-acp` から探します。Windows では npm のグローバルな配置と mise の shim も見ます）
+- `TAKT_ROOT` — TAKT のパッケージのフォルダ。実際のフォルダが設定されていれば、プラグインとラッパーが最初に使います（未設定なら PATH 上の `takt` / `takt-acp` から探します。Windows では npm のグローバルな配置と mise の shim も見ます）。TAKT が使うパッケージは Node と同じ探し方で見つけるので、npm だけでなく mise（aube / pnpm 形式）で入れた TAKT も使えます。TAKT の daemon が動いているのと同じインストールを指してください。別のインストールでは、同じバージョンでもマネージャーや director との会話が「Resident daemon version/CLI path mismatch」で断られます
 - `TAKT_ACP_COMMAND` — 切り替え先のコマンド（既定: `takt-acp`）
 - `TAKT_ACP_BB_TRACE` — クライアントのメッセージを追記するファイル（デバッグ用）
 - `BB_PLUGIN_TAKT_HOME` — チャットのセッションの保存先（既定 `~/.bb-plugin-takt`）

@@ -26,6 +26,7 @@ import { pathToFileURL } from "node:url";
 import { currentLang } from "./lang.mjs";
 import { chatOverride, effortOfResolved, effortSpec, readRoleEffort, ROLE_PROFILE, roleLayerFile, writeRoleEffort } from "../lib/role-effort.mjs";
 import { CLAUDE_MODELS, decodeChoice, effortValues, encodeChoice, opencodeModels, readCodexModels } from "../lib/model-catalog.mjs";
+import { taktDependencyFile } from "../lib/find-executable.mjs";
 
 /** This plugin's version, from its package.json (shipped beside bin/). */
 const PLUGIN_VERSION = (() => {
@@ -71,7 +72,7 @@ async function loadInternals(taktRoot) {
   }
   let sdk = null;
   try {
-    sdk = await import(pathToFileURL(join(taktRoot, "node_modules", "@agentclientprotocol", "sdk", "dist", "acp.js")).href);
+    sdk = await import(pathToFileURL(taktDependencyFile(taktRoot, "@agentclientprotocol/sdk", "dist/acp.js")).href);
   } catch (error) {
     errors.push(`@agentclientprotocol/sdk: ${errorMessage(error)}`);
   }
