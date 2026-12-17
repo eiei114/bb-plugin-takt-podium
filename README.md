@@ -504,6 +504,15 @@ one conversation; the daemon starts when needed.
   `opencode models`). `/model` shows or changes the model of the chosen provider
   (`/model opencode/big-pickle`, `/model default`), saved as `models` in
   `conversation-agents.json`; the director page's requests use it too.
+- For clients that pick a model from a list (T3 Code), set
+  `BB_PLUGIN_TAKT_MODEL_CATALOG=1` in the agent's environment: the provider
+  selector becomes one "model" option listing runtime.yaml's setting, then each
+  provider the role runs on with its default model and its models (Claude
+  Code's aliases `opus` / `sonnet` / `haiku`, Codex's `~/.codex/models_cache.json`,
+  `opencode models`), as `<provider>:<model>`. Picking one sets the provider and
+  its model as the selector and `/model` do. The session's model state carries
+  each model's efforts (Codex models narrow them to the ones they list), so
+  the client shows the right effort list per model. bb keeps the selector.
 - `--self-check` prints `{ok, mode, taktRoot, taktVersion, errors}`; the update
   panel runs it after a TAKT update.
 

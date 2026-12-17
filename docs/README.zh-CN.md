@@ -222,6 +222,7 @@ bb plugin config provider-acp set customAgents \
 - TAKT 只在安装了托管 SDK 时运行 provider（`takt install claude-sdk` / `codex` / `opencode`，位于 `~/.takt/<sdk>/` 下）。选择器会标出未安装的项（未導入）。当消息无法发送时——provider 无法承担该角色、缺少 SDK，或需要指定模型——聊天会改为用表单询问：使用哪个 provider（附安装状态和大小）、是否安装（`takt install <sdk>` 在聊天中作为工具调用运行并显示输出；停止即可取消），以及 OpenCode 的模型。然后再发送。登录 provider 需另行进行。
 - 所选 provider 与 `runtime.yaml` 中的相同时不会作为覆盖发送，因此其模型和选项（effort）仍然生效。
 - 覆盖 provider 时不再使用 `runtime.yaml` 的模型；Claude 和 Codex 会使用各自的默认模型，OpenCode 需要 `provider/model`（示例见 `opencode models`）。`/model` 显示或更改所选 provider 的模型（`/model opencode/big-pickle`、`/model default`），保存为 `conversation-agents.json` 中的 `models`；director 页面发出的请求也会使用它。
+- 对于从列表中选择模型的客户端（T3 Code），在代理的环境中设置 `BB_PLUGIN_TAKT_MODEL_CATALOG=1`：provider 选择会变成一个“模型”选项，依次列出 `runtime.yaml` 的设置，以及该角色可用的每个 provider 的默认模型和实际模型（Claude Code 的别名 `opus` / `sonnet` / `haiku`、Codex 的 `~/.codex/models_cache.json`、`opencode models`），格式为 `<provider>:<model>`。选择后会像 provider 选择和 `/model` 一样设置 provider 和模型。会话的模型状态附带每个模型的 effort（Codex 会缩小到模型列出的那些），客户端可以按模型显示正确的 effort 列表。bb 仍使用 provider 选择。
 - `--self-check` 输出 `{ok, mode, taktRoot, taktVersion, errors}`；更新面板会在 TAKT 更新后运行它。
 
 ```sh
