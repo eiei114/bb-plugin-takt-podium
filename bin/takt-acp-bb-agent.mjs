@@ -36,6 +36,7 @@ import { dirname, isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SHIMMED } from "./takt-acp-bb-hooks.mjs";
 import { currentLang } from "./lang.mjs";
+import { taktDependencyFile } from "../lib/find-executable.mjs";
 
 const DEFAULT_WORKFLOW = "default";
 const MODES = ["assistant", "grill-me"];
@@ -222,7 +223,7 @@ async function loadInternals(distUrl, taktRoot) {
   }
   let sdk = null;
   try {
-    sdk = await import(pathToFileURL(join(taktRoot, "node_modules", "@agentclientprotocol", "sdk", "dist", "acp.js")).href);
+    sdk = await import(pathToFileURL(taktDependencyFile(taktRoot, "@agentclientprotocol/sdk", "dist/acp.js")).href);
   } catch (error) {
     errors.push(`@agentclientprotocol/sdk: ${errorMessage(error)}`);
   }

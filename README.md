@@ -416,7 +416,11 @@ Environment variables:
 - `TAKT_ROOT` — TAKT package directory. The plugin and the wrappers use it
   first when it is set to an existing directory; otherwise they look for
   `takt` / `takt-acp` on PATH (the npm global layout and mise shims on
-  Windows included).
+  Windows included). TAKT's own dependencies are found the way Node finds
+  them, so a mise (aube / pnpm-style) install works as well as an npm one.
+  Point it at the install the TAKT daemon runs from: a manager or director
+  chat on another install, even of the same version, is refused with
+  "Resident daemon version/CLI path mismatch".
 - `TAKT_ACP_COMMAND` — command for the fallback (default: `takt-acp`).
 - `TAKT_ACP_BB_TRACE` — file to append client messages to, for debugging.
 - `BB_PLUGIN_TAKT_HOME` — where chat sessions are saved (default `~/.bb-plugin-takt`).
