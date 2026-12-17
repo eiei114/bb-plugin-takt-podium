@@ -16,7 +16,7 @@
 //
 // TAKT internals (module paths under dist/): the director is experimental and
 // its protocol may change. `--self-check` reports whether everything loads.
-import { execFile, spawn } from "node:child_process";
+import { exec, execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { currentLang } from "./lang.mjs";
 import { chatOverride, effortOfResolved, effortSpec, readRoleEffort, ROLE_PROFILE, roleLayerFile, writeRoleEffort } from "../lib/role-effort.mjs";
+import { CLAUDE_MODELS, decodeChoice, effortValues, encodeChoice, opencodeModels, readCodexModels } from "../lib/model-catalog.mjs";
 
 /** This plugin's version, from its package.json (shipped beside bin/). */
 const PLUGIN_VERSION = (() => {
@@ -106,6 +107,10 @@ export async function selfCheck({ taktRoot, mode }) {
 // it per attachment, as `takt manager --provider` does, without editing files.
 const PROVIDER_CHOICES = { director: ["claude", "opencode"], manager: ["claude", "codex", "opencode"] };
 const DEFAULT_CHOICE = "default";
+// Clients that pick from a model list (T3 Code) get the providers' real models
+// in one "model" option instead of the provider selector, and each model's
+// efforts (lib/model-catalog.mjs). bb keeps the provider selector.
+const MODEL_CATALOG = process.env.BB_PLUGIN_TAKT_MODEL_CATALOG === "1";
 const settingsFile = () => join(process.env.BB_PLUGIN_TAKT_HOME || join(homedir(), ".bb-plugin-takt"), "conversation-agents.json");
 
 function readSettings() {
@@ -193,6 +198,9 @@ const TEXT = {
     modelNeeded: (p) => `${p} はモデルの指定が必要なため、送りませんでした。/model provider/model で指定してください。`,
     modelKept: (p, model) => `${p} のモデルは変えませんでした（${model ?? "未設定"}）。`,
     modelDefaultOnly: "既定のプロバイダ（runtime.yaml の対話用設定）を使っているときは、モデルも runtime.yaml の設定に従います。上の「プロバイダ」で選ぶと、そのプロバイダのモデルを変えられます。",
+    modelLabel: "モデル",
+    modelDescription: "この会話のプロバイダとモデル（TAKT が対応するもの）。既定は runtime.yaml の対話用設定です。",
+    modelProviderDefault: (p) => `${p} · 既定のモデル`,
     effortLabel: "推論の強さ（effort）",
     effortDescription: "TAKT の runtime.yaml に保存します（ディレクターは ~/.takt/.takt/runtime.yaml、マネージャーは ~/.takt/runtime.yaml の assistant 設定）。次のメッセージから効きます。",
     effortProviderDefault: "プロバイダの既定",
@@ -294,6 +302,9 @@ const TEXT = {
     modelNeeded: (p) => `Not sent: ${p} needs a model. Set one with /model provider/model.`,
     modelKept: (p, model) => `The ${p} model is unchanged (${model ?? "not set"}).`,
     modelDefaultOnly: "With the default provider (runtime.yaml assistant), the model also comes from runtime.yaml. Choose a provider above to change its model.",
+    modelLabel: "Model",
+    modelDescription: "This conversation's provider and model (the ones TAKT runs it on). Default is runtime.yaml's assistant setting.",
+    modelProviderDefault: (p) => `${p} · its default model`,
     effortLabel: "Reasoning effort",
     effortDescription: "Saved to TAKT's runtime.yaml (the director: ~/.takt/.takt/runtime.yaml; the manager: the assistant setting in ~/.takt/runtime.yaml). Applies from the next message.",
     effortProviderDefault: "provider default",
@@ -471,7 +482,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       currentValue: state.configured ?? EFFORT_DEFAULT,
       options: [
         { value: EFFORT_DEFAULT, name: state.configured ? t.effortBack : t.effortDefault(shown) },
-        ...state.spec.values.map((value) => ({ value, name: value })),
+        ...effortValues(state.spec, chosenModelEfforts(session)).map((value) => ({ value, name: value })),
       ],
     };
   }
@@ -779,16 +790,116 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
     return pickModel(session, provider);
   }
 
+  /** `opencode models` output, or null when OpenCode cannot be run. */
+  async function opencodeModelsOutput() {
+    const options = { timeout: 20_000, maxBuffer: 1 << 20, windowsHide: true, env: { ...process.env, NO_COLOR: "1" } };
+    const done = (resolve) => (error, stdout) => resolve(error ? null : String(stdout));
+    for (const command of [join(homedir(), ".opencode", "bin", "opencode"), "opencode"]) {
+      const listed = await new Promise((resolve) => execFile(command, ["models"], options, done(resolve)));
+      if (listed) return listed;
+    }
+    // npm installs OpenCode on Windows as a .cmd shim, which only a shell runs.
+    if (process.platform === "win32") return new Promise((resolve) => exec("opencode models", options, done(resolve)));
+    return null;
+  }
+
   async function modelList(provider) {
     if (provider !== "opencode") return [];
-    const candidates = [join(homedir(), ".opencode", "bin", "opencode"), "opencode"];
-    for (const command of candidates) {
-      const listed = await new Promise((resolve) =>
-        execFile(command, ["models"], { timeout: 20_000, maxBuffer: 1 << 20, env: { ...process.env, NO_COLOR: "1" } }, (error, stdout) => resolve(error ? null : String(stdout))),
-      );
-      if (listed) return listed.split("\n").map((line) => line.trim()).filter((line) => /^[\w.-]+\/\S+$/.test(line));
+    return opencodeModels(await opencodeModelsOutput()).map((entry) => entry.model);
+  }
+
+  // --- the model list (BB_PLUGIN_TAKT_MODEL_CATALOG=1, lib/model-catalog.mjs) -------------
+  // One "model" option: runtime.yaml's setting, then each provider the role runs
+  // on with its own default model and its models (Claude Code's aliases, Codex's
+  // model cache, `opencode models`). Picking one sets the provider and its model
+  // as the provider selector and /model do.
+  const catalog = new Map();
+  let catalogAt = 0;
+  async function refreshCatalog(force = false) {
+    if (!MODEL_CATALOG || (!force && Date.now() - catalogAt < 5 * 60_000)) return;
+    catalogAt = Date.now();
+    await Promise.all(
+      PROVIDER_CHOICES[mode].map(async (provider) => {
+        if (provider === "claude") catalog.set(provider, CLAUDE_MODELS);
+        else if (provider === "codex") catalog.set(provider, readCodexModels());
+        else if (provider === "opencode") catalog.set(provider, opencodeModels(await opencodeModelsOutput()));
+      }),
+    );
+  }
+  const chosenValue = (session) => (session.provider === DEFAULT_CHOICE ? DEFAULT_CHOICE : encodeChoice(session.provider, modelOf(session.provider)));
+  /** The efforts the chosen model lists (Codex), or null to offer all its provider takes. */
+  function chosenModelEfforts(session) {
+    if (session.provider === DEFAULT_CHOICE) return null;
+    const model = modelOf(session.provider);
+    return catalog.get(session.provider)?.find((entry) => entry.model === model)?.efforts ?? null;
+  }
+  function catalogEntries(session) {
+    const runtime = runtimeAssistant(session);
+    const entries = [
+      { value: DEFAULT_CHOICE, provider: DEFAULT_CHOICE, name: t.providerDefault(runtime?.model ? `${runtime.provider} · ${runtime.model}` : (runtime?.provider ?? null)) },
+    ];
+    for (const provider of PROVIDER_CHOICES[mode]) {
+      const label = (text) => (sdkCache.get(provider)?.state === "missing" ? t.optionMissing(text) : text);
+      if (!MODEL_REQUIRED.has(provider)) entries.push({ value: provider, provider, name: label(t.modelProviderDefault(provider)) });
+      const models = [...(catalog.get(provider) ?? [])];
+      const saved = modelOf(provider);
+      if (saved && !models.some((entry) => entry.model === saved)) models.unshift({ model: saved, name: saved });
+      for (const entry of models) entries.push({ value: encodeChoice(provider, entry.model), provider, efforts: entry.efforts, name: label(`${provider} · ${entry.name}`) });
     }
-    return [];
+    const chosen = chosenValue(session);
+    if (!entries.some((entry) => entry.value === chosen)) entries.push({ value: chosen, provider: session.provider, name: chosen.replace(":", " · ") });
+    return entries;
+  }
+  function modelOption(session) {
+    return {
+      id: "model",
+      name: t.modelLabel,
+      description: t.modelDescription,
+      category: "model",
+      type: "select",
+      currentValue: chosenValue(session),
+      options: catalogEntries(session).map(({ value, name }) => ({ value, name })),
+    };
+  }
+  /** The same list as ACP model state, with each model's efforts in _meta (T3 Code reads them per model). */
+  function modelState(session) {
+    const own = readRoleEffort(mode, readLayer());
+    const current = effortState(session);
+    const chosen = chosenValue(session);
+    return {
+      currentModelId: chosen,
+      availableModels: catalogEntries(session).map((entry) => {
+        const provider = entry.provider === DEFAULT_CHOICE ? assistantProvider(session) : entry.provider;
+        const values = yaml ? effortValues(effortSpec(provider), entry.efforts) : [];
+        if (values.length === 0) return { modelId: entry.value, name: entry.name, _meta: { supportsReasoningEffort: false } };
+        const configured = own.owned && own.provider === provider ? own.effort : null;
+        const shown = (entry.value === chosen ? current.current : null) ?? t.effortProviderDefault;
+        return {
+          modelId: entry.value,
+          name: entry.name,
+          _meta: {
+            supportsReasoningEffort: true,
+            reasoningEfforts: [{ value: EFFORT_DEFAULT, label: configured ? t.effortBack : t.effortDefault(shown) }, ...values.map((value) => ({ value, label: value }))],
+            reasoningEffort: configured && values.includes(configured) ? configured : EFFORT_DEFAULT,
+          },
+        };
+      }),
+    };
+  }
+  /** Use a model from the list: its provider, and the model saved for that provider (none: the provider's own default). */
+  async function useChoice(session, value) {
+    const choice = decodeChoice(value);
+    if (!choice) throw new Error(`Unknown model: ${value}`);
+    if (choice.provider !== DEFAULT_CHOICE) {
+      try {
+        modules.providers.getProvider(choice.provider);
+      } catch {
+        throw new Error(`Unknown provider: ${choice.provider}`);
+      }
+      if (choice.model && MODEL_REQUIRED.has(choice.provider) && !/^[\w.-]+\/\S+$/.test(choice.model)) throw new Error(t.modelBad(choice.provider));
+      saveModel(choice.provider, choice.model);
+    }
+    await useProvider(session, choice.provider);
   }
 
   /** Ask for the provider's model (a text form; examples from the provider's list). */
@@ -898,6 +1009,7 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
   function configOptions(session) {
     const choices = PROVIDER_CHOICES[mode];
     const effort = effortOption(session);
+    if (MODEL_CATALOG) return [...(mode === "manager" ? [managerOption(session)] : []), modelOption(session), ...(effort ? [effort] : [])];
     return [
       ...(mode === "manager" ? [managerOption(session)] : []),
       {
@@ -1430,9 +1542,9 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
     })
     .onRequest(methods.agent.session.new, passThroughParser, async ({ params }) => {
       const session = newSession(params.cwd);
-      await Promise.all([refreshChoices(session), refreshSdk()]);
+      await Promise.all([refreshChoices(session), refreshSdk(), refreshCatalog()]);
       setTimeout(() => void announceCommands(session.id), 300).unref?.();
-      return { sessionId: session.id, configOptions: configOptions(session) };
+      return { sessionId: session.id, configOptions: configOptions(session), ...(MODEL_CATALOG ? { models: modelState(session) } : {}) };
     })
     .onRequest(methods.agent.session.prompt, passThroughParser, async ({ params }) => {
       const session = sessions.get(params.sessionId);
@@ -1501,6 +1613,10 @@ export async function startConversationAgent({ mode, taktRoot, protocolOutput, t
       }
       if (params.configId === "effort" && typeof params.value === "string") {
         await setEffort(session, params.value);
+        return { configOptions: configOptions(session) };
+      }
+      if (params.configId === "model" && MODEL_CATALOG && typeof params.value === "string") {
+        await useChoice(session, params.value);
         return { configOptions: configOptions(session) };
       }
       if (params.configId !== "provider" || typeof params.value !== "string") throw new Error(`Unknown config option: ${params.configId}`);

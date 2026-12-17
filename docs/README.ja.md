@@ -222,6 +222,7 @@ TAKT のスレッドは、bb の worktree ではなく**プロジェクトのチ
 - TAKT は管理 SDK（`takt install claude-sdk` / `codex` / `opencode`、`~/.takt/<sdk>/` の下）があるときだけプロバイダを動かします。選択では入っていないものに「未導入」と出ます。メッセージを送れないとき（プロバイダがその役割を担えない、SDK がない、モデルの指定が必要）は、チャットがフォームで尋ねます: どのプロバイダを使うか（インストール状態とサイズ付き）、インストールするか（`takt install <sdk>` をチャット内でツール呼び出しとして出力付きで実行。停止で中止）、OpenCode のモデル。そのあと送ります。プロバイダへのサインインは別です。
 - 選んだプロバイダが `runtime.yaml` のものと同じなら上書きとして送らないので、そのモデルとオプション（エフォート）が効いたままです。
 - プロバイダを上書きすると `runtime.yaml` のモデルは使いません。Claude と Codex はそれぞれの既定を使い、OpenCode は `provider/model` が必要です（例は `opencode models` から）。`/model` は選んだプロバイダのモデルを表示・変更し（`/model opencode/big-pickle`、`/model default`）、`conversation-agents.json` の `models` に保存します。ディレクターのページからの依頼もこれを使います。
+- 一覧からモデルを選ぶクライアント（T3 Code）では、エージェントの環境に `BB_PLUGIN_TAKT_MODEL_CATALOG=1` を設定します。「プロバイダ」の選択が 1 つの「モデル」の選択になり、`runtime.yaml` の設定、その役割を担える各プロバイダの既定のモデルと実際のモデル（Claude Code の別名 `opus` / `sonnet` / `haiku`、Codex の `~/.codex/models_cache.json`、`opencode models`）を `<provider>:<model>` で並べます。選ぶと、プロバイダの選択と `/model` と同じくプロバイダとモデルを設定します。セッションのモデル情報に各モデルのエフォートを載せるので（Codex はモデルが挙げるものに絞ります）、クライアントはモデルごとに正しいエフォートを出せます。bb はプロバイダの選択のままです。
 - `--self-check` は `{ok, mode, taktRoot, taktVersion, errors}` を出力します。更新の画面は TAKT の更新後にこれを実行します。
 
 ```sh
